@@ -4,6 +4,7 @@ import { getAdminCtx } from '@/server/auth/context';
 import type { Ctx } from '@/server/auth/context-shared';
 import { isDomainError } from '@/server/domain/errors';
 import { log } from '@/server/log';
+import { refreshPublicCacheFromAction } from '@/server/public/cache';
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -17,6 +18,8 @@ export async function runAction<T>(revalidate: string[], fn: (ctx: Ctx) => Promi
   try {
     const data = await fn(ctx);
     for (const path of revalidate) revalidatePath(path, 'layout');
+    // Qualsiasi scrittura dall'admin può cambiare il sito pubblico (edizioni, blocchi, sponsor, notizie…).
+    refreshPublicCacheFromAction();
     return { ok: true, data };
   } catch (error) {
     if (isDomainError(error)) return { ok: false, error: error.message };

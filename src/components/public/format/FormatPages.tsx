@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BlockPage } from '@/components/public/blocks/BlockRenderer';
 import { getEditionYearPage, getFormatPage, publicV2Enabled, type ResolvedPage } from '@/server/domain/pages';
+import { publicCache } from '@/server/public/cache';
 
 /*
  * Pagine pubbliche del format e dell'edizione (§13.2): le rotte /zuccaland, /assaggia-e-passeggia,
@@ -25,28 +26,42 @@ function describe(page: ResolvedPage): Metadata {
   return { title, description, alternates: canonical ? { canonical } : undefined, openGraph: { title, description } };
 }
 
+/** Solo ciò che la pagina mostra (blocchi, dati, tema, metadati): serializzabile, va in cache (§ sito pubblico). */
+type PublicPage = { blocks: ResolvedPage['blocks']; data: ResolvedPage['data']; theme: string | null; meta: Metadata };
+const toPublic = (page: ResolvedPage | null): PublicPage | null =>
+  page ? { blocks: page.blocks, data: page.data, theme: page.theme, meta: describe(page) } : null;
+
+const cachedFormatPage = publicCache(
+  async (path: string, legacy: boolean) => toPublic(await getFormatPage(path, { legacyPageLive: legacy })),
+  'format-page',
+);
+const cachedEditionYearPage = publicCache(
+  async (path: string, year: number, legacy: boolean) => toPublic(await getEditionYearPage(path, year, { legacyPageLive: legacy })),
+  'edition-year-page',
+);
+
 export async function formatPageMetadata(path: string): Promise<Metadata> {
-  const page = await getFormatPage(path, { legacyPageLive: await legacyPageLive() });
+  const page = await cachedFormatPage(path, await legacyPageLive());
   if (!page) return {};
   // In stagione la pagina del format mostra l'edizione: il canonico resta /<format>.
-  return { ...describe(page), alternates: { canonical: path } };
+  return { ...page.meta, alternates: { canonical: path } };
 }
 
 export async function FormatPage({ path }: { path: string }) {
-  const page = await getFormatPage(path, { legacyPageLive: await legacyPageLive() });
+  const page = await cachedFormatPage(path, await legacyPageLive());
   if (!page) notFound();
   return <BlockPage blocks={page.blocks} data={page.data} theme={page.theme} />;
 }
 
 export async function editionYearMetadata(path: string, rawYear: string): Promise<Metadata> {
   const year = parseYear(rawYear);
-  const page = year ? await getEditionYearPage(path, year, { legacyPageLive: await legacyPageLive() }) : null;
-  return page ? describe(page) : {};
+  const page = year ? await cachedEditionYearPage(path, year, await legacyPageLive()) : null;
+  return page ? page.meta : {};
 }
 
 export async function EditionYearPage({ path, year: rawYear }: { path: string; year: string }) {
   const year = parseYear(rawYear);
-  const page = year ? await getEditionYearPage(path, year, { legacyPageLive: await legacyPageLive() }) : null;
+  const page = year ? await cachedEditionYearPage(path, year, await legacyPageLive()) : null;
   if (!page) notFound();
   return <BlockPage blocks={page.blocks} data={page.data} theme={page.theme} />;
 }

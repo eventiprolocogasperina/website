@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requirePermission('content.edit');
@@ -28,6 +29,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'News not found' }, { status: 404 });
     }
 
+    refreshPublicCacheFromRoute();
     return NextResponse.json(result[0]);
   } catch (error: any) {
     console.error('Failed to update news:', error);
@@ -50,6 +52,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       return NextResponse.json({ error: 'News not found' }, { status: 404 });
     }
 
+    refreshPublicCacheFromRoute();
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Failed to delete news:', error);

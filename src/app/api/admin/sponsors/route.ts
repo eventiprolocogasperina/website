@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 function getDb() {
   if (!process.env.POSTGRES_URL) throw new Error('Missing POSTGRES_URL');
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       INSERT INTO sponsors (id, name, logo_url, website_url, tier, active, sort_order)
       VALUES (${id}, ${name}, ${logo_url}, ${website_url || null}, ${tier || 'bronze'}, ${active ?? true}, ${sort_order ?? 0})
     `;
+    refreshPublicCacheFromRoute();
     return NextResponse.json({ success: true, id });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
@@ -70,6 +72,7 @@ export async function PUT(request: Request) {
           tier = ${tier}, active = ${active}, sort_order = ${sort_order ?? 0}
       WHERE id = ${id}
     `;
+    refreshPublicCacheFromRoute();
     return NextResponse.json({ success: true });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
@@ -87,6 +90,7 @@ export async function DELETE(request: Request) {
 
     const sql = getDb();
     await sql`DELETE FROM sponsors WHERE id = ${id}`;
+    refreshPublicCacheFromRoute();
     return NextResponse.json({ success: true });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });

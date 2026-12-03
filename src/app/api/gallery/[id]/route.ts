@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 function getDb() {
   if (!process.env.POSTGRES_URL) throw new Error('Missing POSTGRES_URL');
@@ -34,6 +35,7 @@ export async function PUT(
     if (result.length === 0) {
       return NextResponse.json({ error: 'Gallery item not found' }, { status: 404 });
     }
+    refreshPublicCacheFromRoute();
     return NextResponse.json(result[0]);
   } catch (error: any) {
     console.error('PUT /api/gallery/[id] error:', error);
@@ -56,6 +58,7 @@ export async function DELETE(
     if (result.length === 0) {
       return NextResponse.json({ error: 'Gallery item not found' }, { status: 404 });
     }
+    refreshPublicCacheFromRoute();
     return NextResponse.json({ message: 'Deleted successfully' });
   } catch (error: any) {
     console.error('DELETE /api/gallery/[id] error:', error);

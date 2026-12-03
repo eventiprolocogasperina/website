@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPageContent, savePageContent, DEFAULT_ASSAGGIA_CONTENT, DEFAULT_ZUCCALAND_CONTENT } from '@/lib/data/pages';
 import { requireAnyPermission, requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 /**
  * GET /api/admin/pages?slug=...
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
     const success = await savePageContent(slug, content);
 
     if (success) {
+      refreshPublicCacheFromRoute();
       return NextResponse.json({ success: true });
     } else {
       return NextResponse.json({ success: false, error: 'Database update failed' }, { status: 500 });

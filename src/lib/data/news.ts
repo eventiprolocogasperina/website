@@ -1,5 +1,6 @@
 import { log } from '@/server/log';
 import { neon } from '@neondatabase/serverless';
+import { publicCache } from '@/server/public/cache';
 
 export interface NewsArticle {
   id: string;
@@ -20,7 +21,9 @@ function getDb() {
   return neon(process.env.POSTGRES_URL);
 }
 
-export async function getAllNews(): Promise<NewsArticle[]> {
+export const getAllNews = publicCache(loadAllNews, 'news-all');
+
+async function loadAllNews(): Promise<NewsArticle[]> {
   try {
     const sql = getDb();
     const news = await sql`SELECT * FROM news ORDER BY "publishedAt" DESC`;
@@ -31,7 +34,9 @@ export async function getAllNews(): Promise<NewsArticle[]> {
   }
 }
 
-export async function getNewsBySlug(slug: string): Promise<NewsArticle | undefined> {
+export const getNewsBySlug = publicCache(loadNewsBySlug, 'news-slug');
+
+async function loadNewsBySlug(slug: string): Promise<NewsArticle | undefined> {
   try {
     const sql = getDb();
     const news = await sql`SELECT * FROM news WHERE slug = ${slug} LIMIT 1`;
