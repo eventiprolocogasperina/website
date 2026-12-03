@@ -26,6 +26,10 @@ Il 22-11-2026 il sito si è fermato: Neon gratuito aveva esaurito i 5 GB di traf
 - ogni scrittura dall'admin li aggiorna subito: `runAction` (Server Action, `updateTag`) e le API admin di notizie, eventi, galleria, sponsor, pagine e impostazioni (`revalidateTag`);
 - in cache vanno solo dati pubblici serializzabili; prezzi e disponibilità si ricalcolano comunque sul server al checkout (§18.1). Lo stato di un'edizione cambiato da ordini o cron (es. esaurita) può comparire con fino a un’ora di ritardo.
 
+## Foto fuori dal database
+
+Le foto del carosello di eventi e notizie si riducono nel browser e vanno su Cloudinary (`src/components/admin/uploadPhoto.ts`, cartelle `pro-loco-gasperina/eventi` e `…/notizie`): nel database resta solo il link. Le liste leggono solo i campi che mostrano: le edizioni senza i blocchi della pagina, le notizie senza `config` (foto) e con solo l'inizio del testo. Le foto salvate prima in base64 si spostano con uno script a parte.
+
 ## Redirect permanenti (`next.config.ts`)
 `/assaggia-e-passeggia/edizione-2026` e `/…/edizione-2026/ticket` e `/assaggia-e-passeggia/ticket` → `/assaggia-e-passeggia/2026`; `/…/edizione-2026/tappa/:id` → `/assaggia-e-passeggia/tappa/:id` (URL stabile dei QR). `/…/edizione-2026/success` resta (link nelle email; con il checkout nuovo e ordine migrato porta alla conferma nuova, prompt 13). **Le destinazioni le crea il 17b**: questo branch va unito insieme al suo. `scripts/check-links.ts` ha l'elenco degli URL storici.
 

@@ -26,7 +26,8 @@ export const getAllNews = publicCache(loadAllNews, 'news-all');
 async function loadAllNews(): Promise<NewsArticle[]> {
   try {
     const sql = getDb();
-    const news = await sql`SELECT * FROM news ORDER BY "publishedAt" DESC`;
+    // Per le liste (home, /notizie, sitemap): niente config (foto del carosello) e solo l'inizio del testo, per l'anteprima.
+    const news = await sql`SELECT id, slug, title, "coverImage", left(content, 1500) AS content, "publishedAt", author, featured FROM news ORDER BY "publishedAt" DESC`;
     return news as NewsArticle[];
   } catch (error) {
     log.error('Failed to get all news', { error });

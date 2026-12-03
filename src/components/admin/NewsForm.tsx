@@ -5,36 +5,8 @@ import type { NewsArticle } from '@/lib/data/news';
 import { Loader2, X, UploadCloud, Save, ImageIcon } from 'lucide-react';
 
 import ImageUpload from '@/components/admin/ImageUpload';
+import { uploadPhoto } from '@/components/admin/uploadPhoto';
 
-// ─── Image compression ────────────────────────────────────────────────────────
-const compressImage = (file: File, type: string = 'image/jpeg'): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = (event) => {
-      const img = new window.Image();
-      img.src = event.target?.result as string;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 1200;
-        const MAX_HEIGHT = 800;
-        let width = img.width;
-        let height = img.height;
-        if (width > height) {
-          if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
-        } else {
-          if (height > MAX_HEIGHT) { width *= MAX_HEIGHT / height; height = MAX_HEIGHT; }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d')?.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL(type, 0.8));
-      };
-      img.onerror = (e) => reject(e);
-    };
-    reader.onerror = (e) => reject(e);
-  });
-};
 
 interface NewsFormProps {
   initialData?: NewsArticle;
@@ -92,12 +64,11 @@ export default function NewsForm({ initialData, onClose, onSave, onDelete }: New
       setLoading(true);
       const newPhotos: { src: string; alt: string }[] = [];
       for (const file of valid) {
-        const base64 = await compressImage(file);
-        newPhotos.push({ src: base64, alt: '' });
+        newPhotos.push({ src: await uploadPhoto(file, 'pro-loco-gasperina/notizie'), alt: '' });
       }
       setCarouselPhotos(p => [...p, ...newPhotos]);
       if (!skipped.length) setError('');
-    } catch { setError('Errore durante il caricamento delle foto.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Errore durante il caricamento delle foto.'); }
     finally { setLoading(false); }
   };
 
