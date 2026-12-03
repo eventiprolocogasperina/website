@@ -1,5 +1,6 @@
 import { log } from '@/server/log';
 import { neon } from '@neondatabase/serverless';
+import { publicCache } from '@/server/public/cache';
 
 export interface EventSection {
   type: 'text' | 'image' | 'gallery' | 'link' | 'html';
@@ -97,7 +98,9 @@ function getDb() {
   return neon(process.env.POSTGRES_URL);
 }
 
-export async function getAllEvents(): Promise<Event[]> {
+export const getAllEvents = publicCache(loadAllEvents, 'events-all');
+
+async function loadAllEvents(): Promise<Event[]> {
   try {
     const sql = getDb();
     const events = await sql`SELECT * FROM events ORDER BY date DESC`;
@@ -120,7 +123,9 @@ export async function getUpcomingEvents(): Promise<Event[]> {
   }
 }
 
-export async function getEventBySlug(slug: string): Promise<Event | undefined> {
+export const getEventBySlug = publicCache(loadEventBySlug, 'event-slug');
+
+async function loadEventBySlug(slug: string): Promise<Event | undefined> {
   try {
     const sql = getDb();
     const events = await sql`SELECT * FROM events WHERE slug = ${slug} LIMIT 1`;

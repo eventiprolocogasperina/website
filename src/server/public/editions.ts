@@ -7,6 +7,7 @@ import { editions, events, legacyIdMap, series, sessions } from '@/server/db/sch
 import { editionHrefs, isEventCategory, normalizeLandingPath, VISIBLE_STATUSES, type PublicEdition, type PublicEditionStatus } from '@/lib/public/editions';
 import type { NavFormat } from '@/lib/public/nav';
 import type { JsonLdSession } from '@/lib/seo/jsonld';
+import { publicCache } from './cache';
 
 // Lettura delle edizioni per il sito pubblico (calendario, menu, sitemap, schede). Solo dati pubblici.
 
@@ -70,7 +71,13 @@ function toPublic({ e, s, legacySlug, legacyDescription, legacyImage, legacyDate
 }
 
 /** Edizioni visibili sul sito (non bozze né sospese), in ordine di data. */
-export const listPublicEditions = cache(async (): Promise<PublicEdition[]> => (await loadRows()).map(toPublic));
+const cachedPublicEditions = publicCache(async (): Promise<PublicEdition[]> => (await loadRows()).map(toPublic), 'public-editions');
+const revive = (d: Date | string | null): Date | null => (d == null ? null : new Date(d));
+
+/** In cache (le Date tornano dalla cache come stringhe: si ricostruiscono). Letta da menu, calendario, schede e sitemap. */
+export const listPublicEditions = cache(async (): Promise<PublicEdition[]> =>
+  (await cachedPublicEditions()).map((e) => ({ ...e, startsAt: revive(e.startsAt), endsAt: revive(e.endsAt) })),
+);
 
 /** Edizioni visibili con il loro indirizzo pubblico (pagina dedicata o scheda). */
 export const listPublicEditionsWithHref = cache(async () => {
