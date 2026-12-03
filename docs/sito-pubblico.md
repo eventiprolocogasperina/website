@@ -22,9 +22,9 @@ La scheda nuova col catalogo e il pulsante verso `/acquista/<slug>` compare solo
 ## Cache dei dati pubblici (`src/server/public/cache.ts`)
 
 Il 22-11-2026 il sito si è fermato: Neon gratuito aveva esaurito i 5 GB di traffico del mese, perché ogni visita (anche dei bot) rileggeva dal database i blocchi delle pagine, le edizioni e le notizie. Ora home, calendario, pagine dei format e delle edizioni, notizie e l'interruttore `public_v2` passano da `unstable_cache` con tag `sito-pubblico`:
-- si rileggono dal database al massimo ogni 5 minuti;
+- si rileggono dal database al massimo ogni ora (anche le edizioni lette da menu, schede `/eventi/…` e sitemap, e gli eventi di prima);
 - ogni scrittura dall'admin li aggiorna subito: `runAction` (Server Action, `updateTag`) e le API admin di notizie, eventi, galleria, sponsor, pagine e impostazioni (`revalidateTag`);
-- in cache vanno solo dati pubblici serializzabili; prezzi e disponibilità si ricalcolano comunque sul server al checkout (§18.1). Lo stato di un'edizione cambiato da ordini o cron (es. esaurita) può comparire con fino a 5 minuti di ritardo.
+- in cache vanno solo dati pubblici serializzabili; prezzi e disponibilità si ricalcolano comunque sul server al checkout (§18.1). Lo stato di un'edizione cambiato da ordini o cron (es. esaurita) può comparire con fino a un’ora di ritardo.
 
 ## Redirect permanenti (`next.config.ts`)
 `/assaggia-e-passeggia/edizione-2026` e `/…/edizione-2026/ticket` e `/assaggia-e-passeggia/ticket` → `/assaggia-e-passeggia/2026`; `/…/edizione-2026/tappa/:id` → `/assaggia-e-passeggia/tappa/:id` (URL stabile dei QR). `/…/edizione-2026/success` resta (link nelle email; con il checkout nuovo e ordine migrato porta alla conferma nuova, prompt 13). **Le destinazioni le crea il 17b**: questo branch va unito insieme al suo. `scripts/check-links.ts` ha l'elenco degli URL storici.
