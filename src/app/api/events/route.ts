@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 // Helper for DB connection
 function getDb() {
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
       RETURNING *;
     `;
 
+    refreshPublicCacheFromRoute();
     return NextResponse.json(result[0], { status: 201 });
   } catch (error) {
     console.error('API /events POST error:', error);

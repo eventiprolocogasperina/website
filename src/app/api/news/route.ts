@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 export async function GET() {
   try {
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
       RETURNING *
     `;
 
+    refreshPublicCacheFromRoute();
     return NextResponse.json(result[0]);
   } catch (error: any) {
     console.error('Failed to create news:', error);

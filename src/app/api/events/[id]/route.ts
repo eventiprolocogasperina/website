@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 function getDb() {
   if (!process.env.POSTGRES_URL) {
@@ -80,6 +81,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
 
+    refreshPublicCacheFromRoute();
     return NextResponse.json(result[0]);
   } catch (error) {
     console.error('API /events/[id] PUT error:', error);
@@ -102,6 +104,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
 
+    refreshPublicCacheFromRoute();
     return NextResponse.json({ message: 'Event deleted successfully' });
   } catch (error) {
     console.error('API /events/[id] DELETE error:', error);

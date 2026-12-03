@@ -3,6 +3,7 @@ import { neon } from '@neondatabase/serverless';
 
 import { galleryItems } from '@/lib/data/gallery';
 import { requirePermission } from '@/server/auth/context';
+import { refreshPublicCacheFromRoute } from '@/server/public/cache';
 
 function getDb() {
   if (!process.env.POSTGRES_URL) throw new Error('Missing POSTGRES_URL');
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
       VALUES (${id}, ${src}, ${alt}, ${category}, ${width || 1920}, ${height || 1080})
       RETURNING *;
     `;
+    refreshPublicCacheFromRoute();
     return NextResponse.json(result[0], { status: 201 });
   } catch (error: any) {
     console.error('POST /api/gallery error:', error);
