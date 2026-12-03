@@ -11,8 +11,11 @@ import { publicCache } from './cache';
 
 // Lettura delle edizioni per il sito pubblico (calendario, menu, sitemap, schede). Solo dati pubblici.
 
+// Solo i campi che servono al sito: niente blocchi della pagina né altri JSON grandi (traffico verso Neon).
+const EDITION_FIELDS = ['id', 'slug', 'title', 'subtitle', 'year', 'status', 'startsAt', 'endsAt', 'location', 'coverImage', 'category', 'publicPageMode'] as const;
+
 type Row = {
-  e: typeof editions.$inferSelect;
+  e: Pick<typeof editions.$inferSelect, (typeof EDITION_FIELDS)[number]>;
   s: { slug: string; name: string; landingPath: string | null; theme: { dot?: string } } | null;
   legacySlug: string | null;
   legacyDescription: string | null;
@@ -24,7 +27,7 @@ type Row = {
 async function loadRows(where?: ReturnType<typeof eq>): Promise<Row[]> {
   const rows = await getDb()
     .select({
-      e: editions,
+      e: Object.fromEntries(EDITION_FIELDS.map((k) => [k, editions[k]])) as { [K in (typeof EDITION_FIELDS)[number]]: (typeof editions)[K] },
       s: { slug: series.slug, name: series.name, landingPath: series.landingPath, theme: series.theme },
       legacySlug: events.slug,
       legacyDescription: events.description,
