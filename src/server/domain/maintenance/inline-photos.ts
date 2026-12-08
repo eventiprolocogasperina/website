@@ -35,7 +35,8 @@ async function rows<T extends Row>(query: ReturnType<typeof sql>): Promise<T[]> 
 }
 
 function assertManage(ctx: Ctx) {
-  if (!can(ctx, 'settings.manage')) throw new DomainError('FORBIDDEN');
+  // Il cron notturno (ctx di sistema) le sposta da solo; dall'admin serve settings.manage.
+  if (!ctx.system && !can(ctx, 'settings.manage')) throw new DomainError('FORBIDDEN');
 }
 
 async function textColumns(): Promise<Col[]> {
@@ -140,4 +141,17 @@ export async function moveInlinePhotos(ctx: Ctx, budgetMs = 40_000): Promise<Mov
     after: { changed, skipped, uploaded: uploaded.size, folder: FOLDER, remainingRows: report.movableRows },
   });
   return { changed, skipped, uploaded: uploaded.size, done: !outOfTime && report.movableRows === 0, report };
+}
+
+/**
+ * Per il cron notturno: sposta le foto rimaste solo se non c'è nessuna cassa aperta (§18.10: niente lavoro
+ * sul database durante le vendite) e solo se ce ne sono. Restituisce null quando non fa nulla.
+ */
+export async function moveInlinePhotosWhenIdle(ctx: Ctx, budgetMs: number): Promise<{ changed: number; uploaded: number; remaining: number } | { skipped: 'cassa aperta' } | null> {
+  const [open] = await rows<{ n: number }>(sql`select count(*)::int as n from cash_sessions where closed_at is null`);
+  if (open.n > 0) return { skipped: 'cassa aperta' };
+  const report = await inlinePhotoReport(ctx);
+  if (report.movableRows === 0) return null;
+  const res = await moveInlinePhotos(ctx, budgetMs);
+  return { changed: res.changed, uploaded: res.uploaded, remaining: res.report.movableRows };
 }

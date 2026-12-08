@@ -59,3 +59,11 @@ describe('foto base64 nel database', () => {
     await expect(inlinePhotoReport(anon)).rejects.toThrow();
   });
 });
+
+describe('spostamento notturno', () => {
+  it('non fa nulla se non ci sono foto', async () => {
+    const { moveInlinePhotosWhenIdle } = await import('./inline-photos');
+    const { systemCtx } = await import('@/server/auth/context-shared');
+    expect(await moveInlinePhotosWhenIdle(systemCtx('test'), 10_000)).toBeNull();
+  });
+});

@@ -406,6 +406,7 @@ flowchart LR
   <h3>Lavori pianificati (Vercel Cron)</h3>
   <ul>
     <li><code>/api/cron/expire-orders</code> ogni giorno alle 04:00: segna come scaduti gli ordini in attesa oltre la scadenza. I posti si liberano comunque subito, perché il conteggio ignora gli ordini scaduti.</li>
+    <li>Nella stessa chiamata, se non c'è nessuna cassa aperta, sposta su Cloudinary le foto ancora salvate nel database in base64 (al massimo ~3 minuti a notte, finché non ne restano). Si possono spostare anche subito da Admin → Sistema → Manutenzione.</li>
     <li><code>/api/cron/riepilogo</code> ogni giorno alle 20:00: riepilogo degli ordini, spento salvo <code>EVENING_SUMMARY=1</code>.</li>
   </ul>
   <h3>Mappa del sistema in admin</h3>
