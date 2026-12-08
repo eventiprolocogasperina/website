@@ -37,6 +37,7 @@ import {
   Users,
   Wallet,
   type LucideIcon,
+  Wrench,
 } from 'lucide-react';
 import type { Permission } from '@/server/auth/permissions';
 import { MODULES } from '@/modules/registry';
@@ -110,6 +111,7 @@ export const ORG_NAV: NavGroup[] = [
       { label: 'Pagamenti', href: '/admin/sistema/pagamenti', permission: 'settings.payments', icon: CreditCard, keywords: ['nexi'] },
       { label: 'Email', href: '/admin/sistema/email', permission: 'settings.manage', icon: Mail, keywords: ['modelli', 'anteprima'] },
       { label: 'Notifiche', href: '/admin/sistema/notifiche', permission: 'settings.manage', icon: Bell, keywords: ['telegram', 'whatsapp'] },
+      { label: 'Manutenzione', href: '/admin/sistema/manutenzione', permission: 'settings.manage', icon: Wrench, keywords: ['foto', 'database', 'neon', 'cloudinary'] },
       { label: 'Impostazioni', href: '/admin/sistema/impostazioni', permission: 'settings.manage', icon: Settings, shortcut: 'g i' },
       { label: 'Registro attività', href: '/admin/sistema/registro', permission: 'audit.read', icon: History, keywords: ['log', 'audit'] },
       { label: 'Design system', href: '/admin/_ui', icon: Palette, keywords: ['componenti'] },

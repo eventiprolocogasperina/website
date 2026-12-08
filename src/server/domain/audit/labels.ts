@@ -71,6 +71,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'privacy_request.created': 'Richiesta sui dati personali ricevuta',
   'privacy_request.updated': 'Richiesta sui dati personali aggiornata',
   'settings.saved': 'Impostazioni salvate',
+  'maintenance.inline_photos_moved': 'Foto spostate dal database su Cloudinary',
   'edition.notifications_saved': 'Notifiche dell’edizione cambiate',
   'email_template.saved': 'Modello email salvato',
   'email_template.reset': 'Modello email ripristinato',
