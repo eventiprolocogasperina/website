@@ -5,6 +5,7 @@ import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { COST_CATEGORIES, COST_PAYMENT_METHODS, costTotals, RECEIPT_FOLDER, type CostTotals, type ReceiptRef } from '@/lib/costs';
 import { csvMoney, toCsv } from '@/lib/csv';
+import { COST_LINE_OPTIONS } from '@/lib/modello-d';
 import { romeDateKey } from '@/lib/dates';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can, type Permission } from '@/server/auth/permissions';
@@ -70,6 +71,12 @@ export const CostInput = z
     attachment: z.union([ReceiptRefInput, z.literal('keep'), z.null()]).optional(),
     notes: optionalText(2000),
     inventoryItemId: z.uuid().nullish().transform((v) => v || null),
+    /** Voce del Modello D scelta a mano; vuota = automatica (sezione dell'evento e categoria). */
+    rendicontoLine: z
+      .string()
+      .nullish()
+      .transform((v) => v || null)
+      .refine((v) => v === null || COST_LINE_OPTIONS.includes(v), 'Voce del rendiconto non valida.'),
   })
   .transform((v) => ({ ...v, paidAt: v.paid ? (v.paidAt ?? v.spentOn) : null }));
 export type CostInput = z.input<typeof CostInput>;

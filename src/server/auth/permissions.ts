@@ -39,6 +39,7 @@ export const PERMISSIONS = [
   'costs.write',
   'inventory.read',
   'inventory.write',
+  'rendiconto.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -85,6 +86,8 @@ export const MATRIX: Record<Permission, readonly UserRole[]> = {
   'costs.write': ['owner', 'admin', 'event_manager'],
   'inventory.read': ['owner', 'admin', 'event_manager'],
   'inventory.write': ['owner', 'admin'],
+  // Rendiconto per cassa (Modello D) dell'associazione: solo titolare e amministratori.
+  'rendiconto.manage': ['owner', 'admin'],
 };
 
 /** Ruoli che valgono solo sulle edizioni assegnate (nota ¹ del §8.3). */

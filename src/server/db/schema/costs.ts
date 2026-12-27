@@ -95,6 +95,8 @@ export const costs = pgTable(
     notes: text('notes'),
     /** Acquisto di materiale dell'inventario. */
     inventoryItemId: uuid('inventory_item_id').references(() => inventoryItems.id),
+    /** Voce del Modello D scelta a mano (es. `A.U2`); null = automatica da sezione e categoria. */
+    rendicontoLine: text('rendiconto_line'),
     createdBy: uuid('created_by').references(() => users.id),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidReason: text('void_reason'),

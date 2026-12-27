@@ -42,6 +42,7 @@ const TABLE: Record<Permission, string> = {
   'costs.write': '✔✔✔---',
   'inventory.read': '✔✔✔---',
   'inventory.write': '✔✔----',
+  'rendiconto.manage': '✔✔----',
 };
 
 const ZK = 'zuccaland-2026';
