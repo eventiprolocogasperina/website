@@ -12,6 +12,7 @@ import { publish, type DomainEvent } from '@/server/domain/events';
 import { summarizePayments } from '@/server/domain/payments/status';
 import { ORDER_CHANNELS, priceCart, type OrderChannel } from '@/server/domain/pricing/cart';
 import { MAX_OPEN_PRICE_CENTS } from '@/lib/cash/open-price';
+import { isPosOnly } from '@/lib/edition-setup';
 // Collega gli handler dei moduli agli eventi pubblicati da qui (es. email del modulo rinvio).
 import '@/modules/handlers';
 import '@/server/notifications/handlers';
@@ -193,6 +194,8 @@ async function createOrderTx(tx: Tx, ctx: Ctx, data: z.output<typeof CreateOrder
   if (!SELLING_STATUSES[data.channel].includes(edition.status)) {
     throw new DomainError(edition.status === 'sold_out' ? 'SOLD_OUT' : 'SALES_CLOSED');
   }
+  // Un'edizione "Solo cassa" non vende online, anche se un prodotto avesse il canale acceso.
+  if (data.channel === 'online' && isPosOnly(edition.moduleSettings)) throw new DomainError('SALES_CLOSED');
 
   const [catalog, sessionRows] = await Promise.all([
     tx.select().from(products).where(eq(products.editionId, edition.id)),

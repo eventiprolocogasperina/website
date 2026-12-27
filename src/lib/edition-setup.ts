@@ -4,8 +4,12 @@
 import { formatMoney } from '@/lib/money';
 import type { EditionStatus } from '@/server/domain/editions/types';
 
-/** Tipo di edizione scelto nella procedura: con vendite (biglietti, cassa) o solo pagina informativa. */
-export type SetupKind = 'sales' | 'info';
+/**
+ * Tipo di edizione scelto nella procedura: con vendite (biglietti, cassa), solo pagina informativa,
+ * oppure solo cassa (una serata o una sagra: niente pagina pubblica né vendita online, §9).
+ */
+export type SetupKind = 'sales' | 'info' | 'pos';
+export const SETUP_KINDS = ['sales', 'info', 'pos'] as const satisfies readonly SetupKind[];
 
 /** Passi, nell'ordine in cui si fanno. */
 export const SETUP_STEPS = ['dates', 'tickets', 'extras', 'page', 'rules', 'registers', 'discounts', 'publish'] as const;
@@ -37,6 +41,8 @@ export const STEP_ADMIN_PATHS: Record<SetupStep, string> = {
 
 /** Passi necessari per aprire le vendite (il server li ricontrolla in changeEditionStatus). */
 export const SALES_REQUIRED: readonly SetupStep[] = ['dates', 'tickets', 'page', 'rules'];
+/** Passi necessari per aprire la cassa di un'edizione "Solo cassa". */
+export const POS_REQUIRED: readonly SetupStep[] = ['dates', 'registers'];
 
 /** Chiave in editions.module_settings dove vive lo stato della procedura. */
 export const SETUP_SETTINGS_KEY = '_setup';
@@ -51,9 +57,14 @@ export function readSetupState(moduleSettings: Record<string, unknown> | null | 
   if (!raw || typeof raw !== 'object') return { kind: null, skipped: [] };
   const r = raw as { kind?: unknown; skipped?: unknown };
   return {
-    kind: r.kind === 'sales' || r.kind === 'info' ? r.kind : null,
+    kind: (SETUP_KINDS as readonly unknown[]).includes(r.kind) ? (r.kind as SetupKind) : null,
     skipped: Array.isArray(r.skipped) ? [...new Set(r.skipped.filter(isStep))] : [],
   };
+}
+
+/** Edizione "Solo cassa": non compare sul sito pubblico e non vende online. */
+export function isPosOnly(moduleSettings: Record<string, unknown> | null | undefined): boolean {
+  return readSetupState(moduleSettings).kind === 'pos';
 }
 
 /** I fatti dell'edizione che servono alla checklist, letti dal database da setup.ts. */
@@ -101,13 +112,14 @@ export type SetupChecklist = {
   items: SetupItem[];
   done: number;
   total: number;
-  /** Passi necessari alle vendite ancora da fare (anche se saltati). */
+  /** Passi necessari alle vendite (per "Solo cassa": all'apertura della cassa) ancora da fare, anche se saltati. */
   salesBlockers: SetupItem[];
 };
 
 const SOLD_STATES: readonly EditionStatus[] = ['on_sale', 'sold_out', 'live', 'concluded', 'archived'];
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const sellsOnline = (p: SetupFacts['products'][number]) => p.active && !p.openPrice && p.channels.includes('online');
+const sellsAtPos = (p: SetupFacts['products'][number]) => p.active && !p.openPrice && p.channels.includes('pos');
 
 type Eval = { done: boolean; detail: string };
 
@@ -123,7 +135,7 @@ const LABELS: Record<SetupStep, { label: string; description: string }> = {
 };
 
 function evalDates(f: SetupFacts): Eval {
-  if (f.kind === 'info') {
+  if (f.kind !== 'sales') {
     const missing = [!f.startsAt && 'la data', !f.location && 'il luogo'].filter(Boolean);
     return missing.length ? { done: false, detail: `Manca ${missing.join(' e ')}` } : { done: true, detail: f.location! };
   }
@@ -157,7 +169,15 @@ function evalPage(f: SetupFacts): Eval {
     : { done: false, detail: 'Manca la descrizione dell’evento' };
 }
 
+function evalRegisters(f: SetupFacts): Eval {
+  if (!f.registers) return { done: false, detail: f.kind === 'pos' ? 'Aggiungi almeno una cassa' : 'Serve per vendere all’ingresso il giorno dell’evento' };
+  const items = f.products.filter(sellsAtPos).length;
+  if (f.kind === 'pos' && !items) return { done: false, detail: 'Nessun prodotto in vendita in cassa' };
+  return { done: true, detail: [plural(f.registers, 'cassa attiva', 'casse attive'), f.kind === 'pos' && plural(items, 'prodotto', 'prodotti')].filter(Boolean).join(' · ') };
+}
+
 function evalPublish(f: SetupFacts): Eval {
+  if (f.kind === 'pos') return f.status === 'draft' ? { done: false, detail: 'Ancora in bozza' } : f.status === 'suspended' ? { done: false, detail: 'Edizione sospesa' } : { done: true, detail: 'Cassa aperta' };
   if (f.kind === 'info') return f.status === 'draft' ? { done: false, detail: 'Ancora in bozza' } : { done: true, detail: 'Pubblicata' };
   if (SOLD_STATES.includes(f.status)) return { done: true, detail: 'Vendite aperte' };
   if (f.status === 'published') return { done: false, detail: 'Pubblicata: le vendite sono ancora chiuse' };
@@ -171,7 +191,7 @@ const EVALUATORS: Record<SetupStep, (f: SetupFacts) => Eval> = {
   extras: evalExtras,
   page: evalPage,
   rules: (f) => (f.rulesUrl ? { done: true, detail: 'Collegato alla pagina e al checkout' } : { done: false, detail: 'Manca il link al regolamento' }),
-  registers: (f) => (f.registers ? { done: true, detail: plural(f.registers, 'cassa attiva', 'casse attive') } : { done: false, detail: 'Serve per vendere all’ingresso il giorno dell’evento' }),
+  registers: evalRegisters,
   discounts: (f) =>
     f.discounts || f.invites
       ? { done: true, detail: [f.discounts && plural(f.discounts, 'codice', 'codici'), f.invites && plural(f.invites, 'invito', 'inviti')].filter(Boolean).join(' · ') }
@@ -179,21 +199,30 @@ const EVALUATORS: Record<SetupStep, (f: SetupFacts) => Eval> = {
   publish: evalPublish,
 };
 
-/** Passi mostrati per tipo: un evento solo informativo non ha biglietti, cassa né regolamento. */
+/** Passi mostrati per tipo: un evento solo informativo non ha biglietti, cassa né regolamento; uno solo cassa ha data, casse e apertura. */
 export function stepsFor(kind: SetupKind): SetupStep[] {
-  return kind === 'info' ? ['dates', 'page', 'publish'] : [...SETUP_STEPS];
+  if (kind === 'info') return ['dates', 'page', 'publish'];
+  if (kind === 'pos') return ['dates', 'registers', 'publish'];
+  return [...SETUP_STEPS];
 }
+
+const POS_TEXT: Partial<Record<SetupStep, { label?: string; description: string }>> = {
+  dates: { description: 'Il giorno e il luogo della serata.' },
+  registers: { label: 'Casse e prodotti', description: 'Le casse, cosa vende ognuna, i prezzi e i pezzi disponibili.' },
+  publish: { label: 'Apri la cassa', description: 'I volontari possono aprire il turno. L’edizione non compare sul sito.' },
+};
 
 function itemFor(key: SetupStep, f: SetupFacts): SetupItem {
   const { done, detail } = EVALUATORS[key](f);
-  // Un evento informativo ha solo passi necessari; con le vendite lo sono quelli delle vendite più la pubblicazione.
-  const required = f.kind === 'info' || SALES_REQUIRED.includes(key) || key === 'publish';
+  // Un evento informativo o solo cassa ha solo passi necessari; con le vendite lo sono quelli delle vendite più la pubblicazione.
+  const required = f.kind !== 'sales' || SALES_REQUIRED.includes(key) || key === 'publish';
   const skippable = key !== 'publish';
   return {
     key,
     ...LABELS[key],
     ...(f.kind === 'info' && key === 'publish' ? { label: 'Pubblica', description: 'La pagina diventa visibile sul sito.' } : {}),
     ...(f.kind === 'info' && key === 'dates' ? { description: 'Quando e dove si svolge l’evento.' } : {}),
+    ...(f.kind === 'pos' ? POS_TEXT[key] : {}),
     required,
     status: done ? 'done' : skippable && f.skipped.includes(key) ? 'skipped' : 'todo',
     detail,
@@ -205,24 +234,30 @@ function itemFor(key: SetupStep, f: SetupFacts): SetupItem {
 /** Checklist ordinata dell'edizione. */
 export function computeSetupChecklist(f: SetupFacts): SetupChecklist {
   const items = stepsFor(f.kind).map((k) => itemFor(k, f));
-  // Le vendite richiedono sempre i passi delle vendite, qualunque sia il tipo scelto.
-  const sales = f.kind === 'sales' ? items : SETUP_STEPS.map((k) => itemFor(k, { ...f, kind: 'sales' }));
+  // Le vendite richiedono sempre i passi delle vendite, qualunque sia il tipo scelto; la cassa di
+  // un'edizione "Solo cassa" chiede solo la data e una cassa con dei prodotti.
+  const sales = f.kind === 'sales' || f.kind === 'pos' ? items : SETUP_STEPS.map((k) => itemFor(k, { ...f, kind: 'sales' }));
+  const required = f.kind === 'pos' ? POS_REQUIRED : SALES_REQUIRED;
   return {
     kind: f.kind,
     items,
     done: items.filter((i) => i.status === 'done').length,
     total: items.length,
-    salesBlockers: sales.filter((i) => SALES_REQUIRED.includes(i.key) && i.status !== 'done'),
+    salesBlockers: sales.filter((i) => required.includes(i.key) && i.status !== 'done'),
   };
 }
 
-/** Messaggio dell'errore quando si prova ad aprire le vendite troppo presto. */
-export function salesBlockedMessage(blockers: Pick<SetupItem, 'label' | 'detail'>[]): string {
-  return `Prima di aprire le vendite completa: ${blockers.map((b) => `${b.label} (${b.detail.charAt(0).toLowerCase()}${b.detail.slice(1)})`).join('; ')}.`;
+/** Messaggio dell'errore quando si prova ad aprire le vendite (o la cassa) troppo presto. */
+export function salesBlockedMessage(blockers: Pick<SetupItem, 'label' | 'detail'>[], kind: SetupKind = 'sales'): string {
+  return `Prima di ${kind === 'pos' ? 'aprire la cassa' : 'aprire le vendite'} completa: ${blockers.map((b) => `${b.label} (${b.detail.charAt(0).toLowerCase()}${b.detail.slice(1)})`).join('; ')}.`;
 }
 
-/** Passaggi di stato che aprono le vendite e quindi richiedono la checklist (non la riapertura automatica da "esaurita"). */
-export function opensSales(from: EditionStatus, to: EditionStatus): boolean {
+/**
+ * Passaggi di stato che aprono le vendite e quindi richiedono la checklist (non la riapertura automatica
+ * da "esaurita"). Per un'edizione "Solo cassa" è l'apertura della cassa: da bozza (o sospesa) a in corso.
+ */
+export function opensSales(from: EditionStatus, to: EditionStatus, kind: SetupKind = 'sales'): boolean {
+  if (kind === 'pos') return to === 'live' && (from === 'draft' || from === 'suspended');
   return to === 'on_sale' && (from === 'published' || from === 'suspended');
 }
 

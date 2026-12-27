@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { card } from '@/components/public/checkout/parts';
+import { WaitlistForm } from '@/components/public/checkout/WaitlistForm';
 import { EventPageShell } from '@/components/public/EventPageShell';
 import { PopIn } from '@/components/public/motion';
 import { editionTheme } from '@/lib/edition-theme';
@@ -41,6 +42,7 @@ export default async function CheckoutPage({ params }: Props) {
             </p>
             <h2 className="mt-3 font-ev-display text-pub-2xl font-bold text-[var(--ev-ink)]">{look.title}</h2>
             <p className="mt-2 text-pub-base text-fg">{view.closedReason}</p>
+            {view.waitlist && <p className="mt-1 text-pub-base font-semibold text-[var(--ev-ink)]">Puoi metterti in lista d’attesa qui sotto: se si libera un posto ti contattiamo noi.</p>}
             <p className="mt-4 flex flex-wrap justify-center gap-2">
               {view.edition.format && (
                 <Link href={view.edition.format.path} className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-pub-sm font-bold text-primary-fg hover:bg-primary-hover">
@@ -54,6 +56,7 @@ export default async function CheckoutPage({ params }: Props) {
           </div>
         </PopIn>
       )}
+      {view.waitlist && <WaitlistForm edition={view.edition.slug} sessions={view.waitlist.sessions} maxPeople={view.waitlist.maxPeople} intro={view.waitlist.intro} />}
     </EventPageShell>
   );
 }

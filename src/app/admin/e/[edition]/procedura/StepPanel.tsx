@@ -43,7 +43,7 @@ export function StepPanel({ edition, item, kind, status, links, prevHref, nextHr
       // Con le date in vendita, inizio e fine dell'edizione si riallineano alla prima e all'ultima data.
       res = await saveWhereWhenAction(
         edition,
-        kind === 'info' ? { location: form.location, startsDate: form.startsDate || null, startsTime: form.startsTime || null, endsDate: null, endsTime: null } : { location: form.location },
+        kind !== 'sales' ? { location: form.location, startsDate: form.startsDate || null, startsTime: form.startsTime || null, endsDate: null, endsTime: null } : { location: form.location },
       );
     } else if (item.key === 'rules' && form.rulesUrl && form.rulesUrl !== initial.rulesUrl) {
       res = await saveRulesUrlAction(edition, form.rulesUrl);
@@ -68,7 +68,7 @@ export function StepPanel({ edition, item, kind, status, links, prevHref, nextHr
     const res = await changeStatusAction(edition, to, null);
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    toast.success(to === 'published' ? 'Edizione pubblicata' : 'Vendite aperte');
+    toast.success(to === 'published' ? 'Edizione pubblicata' : to === 'live' ? 'Cassa aperta' : 'Vendite aperte');
     router.refresh();
   }
 
@@ -93,7 +93,7 @@ export function StepPanel({ edition, item, kind, status, links, prevHref, nextHr
             <Field label="Luogo" help={kind === 'sales' ? 'Inizio e fine dell’edizione si prendono dalla prima e dall’ultima data.' : undefined}>
               <Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Es. Gasperina, centro storico" />
             </Field>
-            {kind === 'info' && (
+            {kind !== 'sales' && (
               <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
                 <Field label="Data">
                   <DatePicker value={form.startsDate} onValueChange={(startsDate) => setForm({ ...form, startsDate })} />
@@ -114,10 +114,27 @@ export function StepPanel({ edition, item, kind, status, links, prevHref, nextHr
 
         {item.key === 'publish' && (
           <div className="flex flex-col gap-3">
-            {status === 'draft' && (
+            {status === 'draft' && kind !== 'pos' && (
               <Button onClick={() => changeStatus('published')} loading={busy} className="self-start">
                 Pubblica l’edizione
               </Button>
+            )}
+            {kind === 'pos' && (status === 'draft' || status === 'suspended') && (
+              <>
+                <Button onClick={() => changeStatus('live')} loading={busy} disabled={blockers.length > 0} className="self-start">
+                  Apri la cassa
+                </Button>
+                {blockers.length > 0 && (
+                  <div className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-body text-fg">
+                    <p className="font-medium">Prima di aprire la cassa completa:</p>
+                    <ul className="mt-1 list-disc pl-5">
+                      {blockers.map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
             )}
             {kind === 'sales' && (status === 'published' || status === 'suspended') && (
               <>

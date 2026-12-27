@@ -103,6 +103,11 @@ export function EditionDetail({ edition: e, checkout, body, isPast }: Props) {
               ) : (
                 products.length > 0 && <p role="status" style={{ color: 'var(--neutral-400)' }}>{checkout.closedReason}</p>
               )}
+              {!checkout.selling && checkout.waitlist && (
+                <Link href={`/acquista/${e.slug}#lista-attesa`} className="btn btn-gold" style={{ marginTop: '0.75rem' }}>
+                  Mettiti in lista d’attesa
+                </Link>
+              )}
             </div>
           )}
         </section>

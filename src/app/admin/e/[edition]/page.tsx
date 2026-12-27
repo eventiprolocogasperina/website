@@ -18,6 +18,7 @@ import { editionOverview, nextAction } from '@/server/domain/stats/overview';
 import { DeclareConcluded } from './DeclareConcluded';
 import { SetupChecklistCard } from '@/components/admin/edition/SetupChecklist';
 import { getSetupChecklist } from '@/server/domain/editions/setup';
+import { isPosOnly } from '@/lib/edition-setup';
 
 export async function generateMetadata(props: EditionParams) {
   return { title: (await editionFromParams(props)).title };
@@ -46,7 +47,7 @@ export default async function EditionOverviewPage(props: EditionParams) {
     edition.status === 'concluded' && can(ctx, 'editions.edit', scope) ? getClosingChecklist(ctx, edition.slug) : null,
     inSetup ? getSetupChecklist(ctx, edition.slug) : null,
   ]);
-  const next = can(ctx, 'editions.edit', scope) ? nextAction(edition.slug, edition.status, closing) : null;
+  const next = can(ctx, 'editions.edit', scope) ? nextAction(edition.slug, edition.status, closing, isPosOnly(detail?.moduleSettings)) : null;
   const canConclude = (edition.status === 'live' || edition.status === 'suspended') && can(ctx, 'editions.edit', scope);
   const widgets = detail ? extensionPoints.dashboardWidgets(detail) : [];
   const activities = canNumbers && widgets.some((w) => w.key === 'activities-today') ? await activityCounts(ctx, edition.slug) : null;

@@ -87,6 +87,7 @@ function linksFor(step: SetupStep, base: string, seriesSlug: string | null, modu
     case 'registers':
       return [
         { label: 'Cassa', href: `${base}/cassa`, hint: 'Casse (principale all’ingresso, secondarie), prodotti di ogni cassa, dispositivi.' },
+        { label: 'Catalogo', href: `${base}/catalogo`, hint: 'Prodotti venduti in cassa, prezzi e pezzi disponibili.' },
         { label: 'Check-in', href: `${base}/check-in`, hint: 'Liste d’ingresso e telefoni dello scanner.' },
       ];
     case 'discounts':

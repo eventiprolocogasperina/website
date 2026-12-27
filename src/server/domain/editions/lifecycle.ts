@@ -1,4 +1,5 @@
 // Ciclo di vita di un'edizione (§9). Funzioni pure.
+import type { SetupKind } from '@/lib/edition-setup';
 import type { Permission } from '@/server/auth/permissions';
 import type { EditionStatus } from './types';
 
@@ -59,8 +60,30 @@ export const TRANSITIONS: Record<EditionStatus, StatusTransition[]> = {
   archived: [],
 };
 
-export function transitionFor(from: EditionStatus, to: EditionStatus): StatusTransition | null {
-  return TRANSITIONS[from].find((t) => t.to === to) ?? null;
+const conclude = T('concluded', 'Dichiara conclusa', 'La cassa si chiude e si apre la checklist di chiusura.', { typeToConfirm: true });
+
+/**
+ * Edizione "Solo cassa": non passa da pubblicata né da in vendita, perché non ha pagina né vendita online.
+ * Dalla bozza si apre direttamente la cassa (in corso); poi conclusa e archiviata come le altre.
+ */
+export const POS_ONLY_TRANSITIONS: Record<EditionStatus, StatusTransition[]> = {
+  draft: [T('live', 'Apri la cassa', 'I volontari possono aprire il turno e vendere. L’edizione non compare sul sito.')],
+  published: [T('live', 'Apri la cassa', 'I volontari possono aprire il turno e vendere.'), T('draft', 'Torna in bozza', 'La cassa resta chiusa.')],
+  on_sale: [T('live', 'Segna come in corso', 'La cassa resta aperta.'), conclude],
+  sold_out: [T('live', 'Segna come in corso', 'La cassa resta aperta.'), conclude],
+  live: [conclude, T('suspended', 'Sospendi', 'La cassa si ferma: nessuna vendita finché non la riapri.')],
+  suspended: [T('live', 'Riapri la cassa', 'I volontari possono di nuovo vendere.'), conclude],
+  concluded: TRANSITIONS.concluded,
+  archived: [],
+};
+
+/** Passaggi di stato possibili per il tipo di edizione. */
+export function transitionsFor(from: EditionStatus, kind: SetupKind | null = 'sales'): StatusTransition[] {
+  return (kind === 'pos' ? POS_ONLY_TRANSITIONS : TRANSITIONS)[from];
+}
+
+export function transitionFor(from: EditionStatus, to: EditionStatus, kind: SetupKind | null = 'sales'): StatusTransition | null {
+  return transitionsFor(from, kind).find((t) => t.to === to) ?? null;
 }
 
 /** Un'edizione archiviata è in sola lettura (§5.4). */

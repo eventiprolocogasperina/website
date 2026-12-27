@@ -79,6 +79,14 @@ export function SessionPicker({ view, value, onChange }: { view: CheckoutView; v
           );
         })}
       </div>
+      {view.waitlist && view.waitlist.sessions.length > 0 && (
+        <p className="mt-4 text-center text-pub-sm text-[var(--ev-ink)]">
+          Una data è esaurita?{' '}
+          <a href="#lista-attesa" className="font-semibold text-primary underline underline-offset-2">
+            Mettiti in lista d’attesa
+          </a>
+        </p>
+      )}
     </section>
   );
 }

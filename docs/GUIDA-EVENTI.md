@@ -6,7 +6,7 @@ Da dove si parte e in che ordine: **Format → Edizione → Date → Biglietti/E
 
 ## Procedura guidata "Nuova edizione"
 
-1. **Che evento è?** Un format esistente (Zuccaland, Assaggia e Passeggia, Gite…), un nuovo format, oppure solo una pagina informativa.
+1. **Che evento è?** Un format esistente (Zuccaland, Assaggia e Passeggia, Gite…), un nuovo format, solo una pagina informativa, oppure solo cassa.
 2. **Da dove parti.** Per un format: "Parti dall'edizione precedente" copia l'ultima edizione e sposta le date di un anno.
 3. Poi un passo alla volta, ognuno con **Salta per ora**: Date e luogo · Biglietti e prezzi · Extra e attività · Pagina e grafica · Regolamento · Casse · Codici sconto e inviti · Pubblica e apri le vendite. Ogni passo porta alla pagina dell'admin dove si fa (luogo e link al regolamento si scrivono direttamente nel passo).
 
@@ -15,6 +15,8 @@ Tutto resta in bozza. La panoramica dell'edizione mostra **Da completare**: i pa
 **Le vendite non si aprono** (il server lo rifiuta e dice cosa manca) finché mancano: date con la capienza e il luogo, un biglietto in vendita online, la pagina (salvata, o la descrizione per la scheda nel calendario), il regolamento. Casse, extra e codici sono facoltativi per aprire le vendite. La riapertura automatica dopo "Esaurita" non è bloccata.
 
 Un evento solo informativo ha tre passi: date e luogo, pagina, pubblica.
+
+Un'edizione **solo cassa** ha tre passi: date e luogo (un giorno), casse e prodotti, apri la cassa. La cassa si apre quando ci sono il giorno, il luogo e una cassa attiva con almeno un prodotto in vendita in cassa. Si crea in un solo passo copiando da un evento precedente le casse (stampante, numeri, “Altro”), i prodotti di cassa senza data con prezzi, reparti e pezzi disponibili (da ricontrollare) e il modulo Reparti; non copia date, biglietti online, pagina, vendite, turni né codici sconto. Non compare sul sito (calendario, pagina del format, sitemap) e non vende online, nemmeno se un prodotto ha il canale online acceso.
 
 ### Cosa copia "Parti dall'edizione precedente"
 
@@ -43,6 +45,7 @@ Un anno del format (Zuccaland 2027). Si crea almeno 2 settimane prima, nasce in 
 - Edizioni → Nuova edizione: scegli il format e “Parti dall’edizione precedente”. Si copiano pagina, grafica, moduli, regolamento, biglietti e prezzi, attività, casse e notifiche; le date si spostano di un anno, stesso giorno della settimana.
 - Non si copiano ordini, venduti, ingressi né codici sconto.
 - Ogni passo della procedura ha “Salta per ora”: la panoramica dell’edizione mostra “Da completare” con quello che manca, in ordine.
+- Solo cassa: per una serata o una sagra basta la cassa. Nuova edizione → “Solo cassa”: circuito (format, facoltativo), giorno, luogo e “Copia casse e prodotti da” un evento precedente. Niente pagina, biglietti online né regolamento; non compare sul sito. Dalla bozza “Apri la cassa” la mette in corso; turni, Z, scorte, rendiconto e chiusura come sempre. Se serve, Impostazioni → “Trasforma in edizione completa”.
 
 ## 3. Date e posti
 

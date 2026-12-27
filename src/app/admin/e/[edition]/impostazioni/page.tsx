@@ -8,11 +8,11 @@ import { getEditionDetail } from '@/server/domain/editions';
 import { describeEditionModules, moduleFieldOptions } from '@/server/domain/editions/modules';
 import { getClosingChecklist } from '@/server/domain/editions/closing';
 import { editionDeleteBlockersFor } from '@/server/domain/editions/delete';
-import { TRANSITIONS } from '@/server/domain/editions/lifecycle';
+import { transitionsFor } from '@/server/domain/editions/lifecycle';
 import type { EditionParams } from '@/server/domain/editions/page-params';
 import { listSeries } from '@/server/domain/editions/series';
 import { getSetupChecklist } from '@/server/domain/editions/setup';
-import { opensSales, salesBlockedMessage } from '@/lib/edition-setup';
+import { opensSales, readSetupState, salesBlockedMessage } from '@/lib/edition-setup';
 import { DeleteEditionSection } from './DeleteEditionSection';
 import { SettingsClient } from './SettingsClient';
 
@@ -27,8 +27,9 @@ export default async function EditionSettingsPage({ params }: EditionParams) {
   if (!e) notFound();
   const moduleOptions = await moduleFieldOptions(e.id);
   const closing = e.status === 'concluded' || e.status === 'archived' ? await getClosingChecklist(ctx, slug) : null;
-  const blockers = TRANSITIONS[e.status].some((t) => opensSales(e.status, t.to)) ? (await getSetupChecklist(ctx, slug)).salesBlockers : [];
-  const transitions = TRANSITIONS[e.status]
+  const kind = readSetupState(e.moduleSettings).kind ?? 'sales';
+  const blockers = transitionsFor(e.status, kind).some((t) => opensSales(e.status, t.to, kind)) ? (await getSetupChecklist(ctx, slug)).salesBlockers : [];
+  const transitions = transitionsFor(e.status, kind)
     .filter((t) => can(ctx, t.permission, { edition: slug }))
     .map(({ to, label, description, typeToConfirm }) => ({
       to,
@@ -38,8 +39,8 @@ export default async function EditionSettingsPage({ params }: EditionParams) {
       disabledReason:
         to === 'archived' && !closing?.complete
           ? 'Per archiviare completa prima la checklist qui sotto.'
-          : opensSales(e.status, to) && blockers.length
-            ? salesBlockedMessage(blockers)
+          : opensSales(e.status, to, kind) && blockers.length
+            ? salesBlockedMessage(blockers, kind)
             : null,
     }));
   return (
@@ -52,6 +53,7 @@ export default async function EditionSettingsPage({ params }: EditionParams) {
           readOnly: e.status === 'archived',
           concludedAt: e.concludedAt?.toISOString() ?? null,
           archivedAt: e.archivedAt?.toISOString() ?? null,
+          posOnly: kind === 'pos',
         }}
         initial={{
           title: e.title,

@@ -86,6 +86,7 @@ export const DEFAULT_TRANSPARENCY: TransparencyContent = {
     { name: 'Foto caricate dai visitatori', data: 'Foto, nome o nickname scelto, eventuale didascalia.', purpose: 'Pubblicarle nella galleria dell’evento dopo l’approvazione.', legalBasis: 'Consenso (art. 6.1.a GDPR), revocabile in ogni momento.', retention: 'Fino alla revoca del consenso o alla rimozione della galleria.' },
     { name: 'Recensioni', data: 'Nome, voto, testo della recensione.', purpose: 'Pubblicare le opinioni dei partecipanti.', legalBasis: 'Consenso (art. 6.1.a GDPR).', retention: 'Fino alla revoca del consenso.' },
     { name: 'Iscrizione “Avvisami”', data: 'Email e consenso.', purpose: 'Avvisarti quando apre la vendita della prossima edizione.', legalBasis: 'Consenso (art. 6.1.a GDPR).', retention: 'Fino alla cancellazione dalla lista (link in ogni email).' },
+    { name: 'Lista d’attesa di un evento esaurito', data: 'Nome, email, telefono, numero di persone, data scelta, eventuale messaggio e consenso.', purpose: 'Contattarti a mano, in ordine di iscrizione, se si libera un posto. Il sito non manda email automatiche.', legalBasis: 'Consenso (art. 6.1.a GDPR).', retention: 'Fino alla chiusura dell’edizione, poi 24 mesi come gli acquisti; puoi chiedere la cancellazione in ogni momento.' },
     { name: 'Widget WhatsApp', data: 'Il tuo numero e il messaggio, solo se scegli di scriverci.', purpose: 'Risponderti.', legalBasis: 'Tua richiesta (art. 6.1.b GDPR).', retention: 'Per il tempo della conversazione, nell’app WhatsApp della Pro Loco.' },
   ],
   processors: [
