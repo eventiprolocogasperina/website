@@ -3,13 +3,16 @@
 import { ArrowLeft, ArrowRight, Copy, FilePlus2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Button, Card, Field, Input, PageHeader, RadioGroup, Select, Switch } from '@/components/ui';
+import { Button, Card, DatePicker, Field, Input, PageHeader, RadioGroup, Select, Switch } from '@/components/ui';
 import { slugFromTitle } from '@/lib/edition-setup';
+import type { PosSource } from '@/server/domain/editions/pos-only';
 import type { WizardFormat } from '@/server/domain/editions/setup';
 import { startEditionWizardAction } from '../actions';
 
 const NEW_FORMAT = '__nuovo';
 const INFO = '__info';
+const POS = '__cassa';
+const NONE = '__nessuno';
 const DOTS = [
   { value: 'orange', label: 'Arancio' },
   { value: 'blue', label: 'Blu' },
@@ -18,7 +21,7 @@ const DOTS = [
 ];
 
 /** Passi 1 e 2 della procedura guidata: tipo di evento, poi nome e punto di partenza. Crea la bozza. */
-export function NewEditionWizard({ formats, nextYear }: { formats: WizardFormat[]; nextYear: number }) {
+export function NewEditionWizard({ formats, posSources, nextYear }: { formats: WizardFormat[]; posSources: PosSource[]; nextYear: number }) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [choice, setChoice] = useState(formats[0]?.id ?? NEW_FORMAT);
@@ -29,20 +32,46 @@ export function NewEditionWizard({ formats, nextYear }: { formats: WizardFormat[
   const [formatName, setFormatName] = useState('');
   const [dot, setDot] = useState('gray');
   const [sales, setSales] = useState(true);
+  // Solo cassa: circuito (format), edizione da cui copiare la cassa, giorno e luogo.
+  const [posSeries, setPosSeries] = useState(NONE);
+  const [copyFrom, setCopyFrom] = useState(posSources[0]?.slug ?? NONE);
+  const [date, setDate] = useState('');
+  const [location, setLocation] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const format = formats.find((f) => f.id === choice);
-  const suggested = format ? `${format.name} ${year}` : choice === NEW_FORMAT && formatName ? `${formatName} ${year}` : '';
+  const pos = choice === POS;
+  const posFormat = formats.find((f) => f.id === posSeries);
+  const posDay = date ? date.split('-').reverse().join('/') : '';
+  const suggested = pos
+    ? posDay
+      ? `${posFormat ? `${posFormat.name} · ` : ''}Cassa del ${posDay}`
+      : ''
+    : format
+      ? `${format.name} ${year}`
+      : choice === NEW_FORMAT && formatName
+        ? `${formatName} ${year}`
+        : '';
+  const source = posSources.find((p) => p.slug === copyFrom);
+
+  /** Cambiando circuito si propone di copiare la cassa della sua edizione più recente. */
+  function choosePosSeries(id: string) {
+    setPosSeries(id);
+    const last = posSources.find((p) => p.seriesId === id);
+    if (last) setCopyFrom(last.slug);
+  }
   const shownTitle = title || suggested;
   const shownSlug = slug || slugFromTitle(shownTitle);
 
   async function create() {
     setBusy(true);
     setError('');
-    const base = { title: shownTitle, slug: shownSlug, year: Number(year) };
+    const base = { title: shownTitle, slug: shownSlug, year: pos && date ? Number(date.slice(0, 4)) : Number(year) };
     const res = await startEditionWizardAction(
-      format
+      pos
+        ? { type: 'pos', seriesId: posSeries === NONE ? null : posSeries, copyFrom: copyFrom === NONE ? null : copyFrom, date, location, ...base }
+        : format
         ? { type: 'format', seriesId: format.id, fromPrevious: fromPrevious && !!format.last, ...base }
         : choice === NEW_FORMAT
           ? { type: 'new-format', formatName, formatSlug: slugFromTitle(formatName), dot: dot as 'gray', sales, ...base }
@@ -74,6 +103,11 @@ export function NewEditionWizard({ formats, nextYear }: { formats: WizardFormat[
               })),
               { value: NEW_FORMAT, label: 'Nuovo format', description: 'Un evento nuovo che si ripeterà: gli dai un nome, poi crei la prima edizione.' },
               { value: INFO, label: 'Solo pagina informativa', description: 'Un evento senza vendite: data, luogo e descrizione nel calendario.' },
+              {
+                value: POS,
+                label: 'Solo cassa',
+                description: 'Una serata o una sagra: casse e prodotti copiati da un evento precedente, niente pagina né biglietti online. Non compare sul sito.',
+              },
             ]}
           />
           <div className="mt-4 flex justify-end">
@@ -83,8 +117,37 @@ export function NewEditionWizard({ formats, nextYear }: { formats: WizardFormat[
           </div>
         </Card>
       ) : (
-        <Card title={format ? format.name : choice === NEW_FORMAT ? 'Nuovo format' : 'Evento informativo'}>
+        <Card title={format ? format.name : choice === NEW_FORMAT ? 'Nuovo format' : pos ? 'Solo cassa' : 'Evento informativo'}>
           <div className="flex flex-col gap-4">
+            {pos && (
+              <>
+                <Field label="Circuito" help="Il format a cui appartiene: il suo rendiconto si somma a quello del format.">
+                  <Select
+                    value={posSeries}
+                    onValueChange={choosePosSeries}
+                    options={[{ value: NONE, label: 'Nessuno (evento singolo)' }, ...formats.map((f) => ({ value: f.id, label: f.name }))]}
+                  />
+                </Field>
+                <Field
+                  label="Copia casse e prodotti da"
+                  help={
+                    source
+                      ? `${source.registers} ${source.registers === 1 ? 'cassa' : 'casse'} e ${source.products} prodotti di cassa, con prezzi, reparti e pezzi disponibili (da ricontrollare). Non copia vendite né turni.`
+                      : 'Parti da zero: casse e prodotti si aggiungono dopo.'
+                  }
+                >
+                  <Select value={copyFrom} onValueChange={setCopyFrom} options={[{ value: NONE, label: 'Nessuna, parto da zero' }, ...posSources.map((p) => ({ value: p.slug, label: p.title }))]} />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+                  <Field label="Giorno" required>
+                    <DatePicker value={date} onValueChange={setDate} />
+                  </Field>
+                  <Field label="Luogo">
+                    <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Es. Gasperina, piazza" />
+                  </Field>
+                </div>
+              </>
+            )}
             {format?.last && (
               <div className="rounded-lg border border-border bg-surface-sunken p-3">
                 <Switch
@@ -106,12 +169,14 @@ export function NewEditionWizard({ formats, nextYear }: { formats: WizardFormat[
                 <Switch checked={sales} onCheckedChange={setSales} label="Con vendita di biglietti" description="Spegnilo se è solo una pagina informativa." />
               </>
             )}
-            <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
-              <Field label="Anno" required>
-                <Input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-              </Field>
+            <div className={pos ? '' : 'grid gap-4 sm:grid-cols-[8rem_1fr]'}>
+              {!pos && (
+                <Field label="Anno" required>
+                  <Input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                </Field>
+              )}
               <Field label="Titolo" required>
-                <Input value={shownTitle} onChange={(e) => setTitle(e.target.value)} placeholder="Es. Zuccaland 2027" />
+                <Input value={shownTitle} onChange={(e) => setTitle(e.target.value)} placeholder={pos ? 'Es. Sagra della zeppola' : 'Es. Zuccaland 2027'} />
               </Field>
             </div>
             <Field label="Slug" required help="Compare negli indirizzi. Non si cambia dopo.">
@@ -126,7 +191,7 @@ export function NewEditionWizard({ formats, nextYear }: { formats: WizardFormat[
               <Button variant="secondary" icon={ArrowLeft} onClick={() => setStep(1)}>
                 Indietro
               </Button>
-              <Button icon={format?.last && fromPrevious ? Copy : FilePlus2} loading={busy} onClick={create}>
+              <Button icon={(format?.last && fromPrevious) || (pos && source) ? Copy : FilePlus2} loading={busy} onClick={create} disabled={pos && !date}>
                 Crea la bozza e continua
               </Button>
             </div>

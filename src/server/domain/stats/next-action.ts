@@ -9,8 +9,10 @@ type Day = { day: string; orders: number; cents: number };
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 /** Cosa fare adesso, dato lo stato. Funzione pura. */
-export function nextAction(slug: string, status: EditionStatus, closing: Pick<ClosingChecklist, 'items' | 'complete'> | null): NextAction | null {
+export function nextAction(slug: string, status: EditionStatus, closing: Pick<ClosingChecklist, 'items' | 'complete'> | null, posOnly = false): NextAction | null {
   const base = `/admin/e/${slug}`;
+  if (posOnly && status === 'draft') return { text: 'Edizione solo cassa in bozza: controlla casse e prodotti, poi apri la cassa.', href: `${base}/procedura/pubblica`, cta: 'Apri la cassa' };
+  if (posOnly && status === 'live') return { text: 'La cassa è aperta. A fine serata chiudi i turni e dichiara conclusa l’edizione.', href: `${base}/cassa`, cta: 'Cassa' };
   switch (status) {
     case 'draft':
       return { text: 'L’edizione è in bozza: controlla date e catalogo, poi pubblicala.', href: `${base}/impostazioni`, cta: 'Vai allo stato' };

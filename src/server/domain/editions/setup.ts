@@ -9,6 +9,7 @@ import {
   computeSetupChecklist,
   readSetupState,
   salesBlockedMessage,
+  SETUP_KINDS,
   SETUP_SETTINGS_KEY,
   SETUP_STEPS,
   type SetupChecklist,
@@ -26,6 +27,7 @@ import { audit } from '@/server/domain/audit';
 import { DomainError } from '@/server/domain/errors';
 import { defaultEditionBlocks } from '@/server/domain/pages/resolve';
 import { assertCan, createEdition, duplicateEdition, editionForWrite } from './index';
+import { createPosOnlyEdition } from './pos-only';
 import { saveSeries } from './series';
 
 type Edition = typeof editions.$inferSelect;
@@ -84,8 +86,8 @@ export async function getSetupChecklist(ctx: Ctx, slug: string): Promise<SetupCh
 
 /** Guardia delle vendite: chiamata da changeEditionStatus dentro la transazione, con l'edizione bloccata. */
 export async function assertSalesReady(tx: Tx, e: Edition): Promise<void> {
-  const { salesBlockers } = computeSetupChecklist(await loadSetupFacts(tx, e));
-  if (salesBlockers.length) throw new DomainError('CONFLICT', { message: salesBlockedMessage(salesBlockers), details: { blockers: salesBlockers.map((b) => b.key) } });
+  const { kind, salesBlockers } = computeSetupChecklist(await loadSetupFacts(tx, e));
+  if (salesBlockers.length) throw new DomainError('CONFLICT', { message: salesBlockedMessage(salesBlockers, kind), details: { blockers: salesBlockers.map((b) => b.key) } });
 }
 
 export type WizardFormat = {
@@ -143,6 +145,16 @@ export const StartWizardInput = z.discriminatedUnion('type', [
     ...Base,
   }),
   z.object({ type: z.literal('info'), ...Base }),
+  z.object({
+    type: z.literal('pos'),
+    /** Il circuito (format) a cui appartiene; facoltativo. */
+    seriesId: z.uuid().nullable(),
+    /** Edizione da cui copiare casse e prodotti di cassa; null = si parte da zero. */
+    copyFrom: z.string().trim().toLowerCase().nullable(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Scegli la data.'),
+    location: z.string().trim().max(200),
+    ...Base,
+  }),
 ]);
 export type StartWizardInput = z.input<typeof StartWizardInput>;
 
@@ -177,6 +189,9 @@ export async function startEditionWizard(ctx: Ctx, input: StartWizardInput): Pro
     const { id } = await saveSeries(ctx, null, { name: data.formatName, slug: data.formatSlug, description: null, landingPath: null, dot: data.dot });
     created = await createEdition(ctx, { mode: 'series', ...base, seriesId: id });
     kind = data.sales ? 'sales' : 'info';
+  } else if (data.type === 'pos') {
+    created = await createPosOnlyEdition(ctx, { ...base, seriesId: data.seriesId, copyFrom: data.copyFrom, date: data.date, location: data.location });
+    kind = 'pos';
   } else {
     created = await createEdition(ctx, { mode: 'empty', ...base, seriesId: null });
     kind = 'info';
@@ -216,12 +231,17 @@ export async function skipSetupStep(ctx: Ctx, slug: string, step: string): Promi
   });
 }
 
-/** Cambia il tipo: con vendite oppure solo pagina informativa. */
+/**
+ * Cambia il tipo: con vendite, solo pagina informativa o solo cassa. "Trasforma in edizione completa" è
+ * il passaggio da solo cassa a con vendite: le vendite fatte restano, l'edizione compare sul sito se il
+ * suo stato è visibile. Diventa "Solo cassa" solo una bozza, per non far sparire dal sito un evento già pubblico.
+ */
 export async function setSetupKind(ctx: Ctx, slug: string, kind: string): Promise<void> {
   assertCan(ctx, 'editions.edit', slug);
-  const value = z.enum(['sales', 'info']).parse(kind);
+  const value = z.enum(SETUP_KINDS).parse(kind);
   await withTransaction(async (tx) => {
     const e = await editionForWrite(tx, slug);
+    if (value === 'pos' && e.status !== 'draft') throw new DomainError('CONFLICT', { message: 'Solo un’edizione in bozza può diventare “Solo cassa”.' });
     await writeSetupState(tx, e, { kind: value });
     await audit(tx, ctx, 'edition.setup_kind_changed', { entityType: 'edition', entityId: e.id, edition: slug, after: { kind: value } });
   });

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { romeDateTime } from '@/lib/dates';
 import { getDb } from '@/server/db/client';
@@ -24,6 +24,12 @@ type Row = {
   legacyTime: string | null;
 };
 
+/**
+ * L'edizione non è "Solo cassa" (src/lib/edition-setup.ts): quelle non compaiono sul sito. '_setup' è
+ * SETUP_SETTINGS_KEY, dove la procedura guidata salva il tipo dell'edizione.
+ */
+const notPosOnly = sql`coalesce(${editions.moduleSettings} #>> '{_setup,kind}', '') <> 'pos'`;
+
 async function loadRows(where?: ReturnType<typeof eq>): Promise<Row[]> {
   const rows = await getDb()
     .select({
@@ -39,7 +45,7 @@ async function loadRows(where?: ReturnType<typeof eq>): Promise<Row[]> {
     .leftJoin(series, eq(series.id, editions.seriesId))
     .leftJoin(legacyIdMap, and(eq(legacyIdMap.newId, editions.id), eq(legacyIdMap.legacyKind, 'event')))
     .leftJoin(events, eq(events.id, legacyIdMap.legacyId))
-    .where(where ? and(where, inArray(editions.status, [...VISIBLE_STATUSES])) : inArray(editions.status, [...VISIBLE_STATUSES]))
+    .where(and(where, inArray(editions.status, [...VISIBLE_STATUSES]), notPosOnly))
     .orderBy(asc(editions.startsAt), asc(events.slug));
   // Un'edizione può avere più eventi di oggi collegati (A&P): vale il primo.
   const seen = new Set<string>();
