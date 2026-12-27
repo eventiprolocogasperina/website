@@ -1,9 +1,10 @@
 'use client';
 
+import { Mail } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Field, Input, Select, Textarea } from '@/components/ui';
 import { formatMoney } from '@/lib/money';
-import { changeDateAction, requestRefundAction } from './actions';
+import { changeDateAction, requestRefundAction, sendReceiptAction } from './actions';
 
 /** Cambio data dal cliente (se il modulo Rinvio lo consente). */
 export function ChangeDate({ token, options }: { token: string; options: Array<{ id: string; label: string }> }) {
@@ -72,5 +73,29 @@ export function RefundRequest({ token, code, amountCents }: { token: string; cod
         </Button>
       </div>
     </form>
+  );
+}
+
+/** "Inviami la ricevuta": il PDF del contributo arriva all'email dell'ordine. */
+export function SendReceiptButton({ token, className }: { token: string; className: string }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function send() {
+    setBusy(true);
+    const res = await sendReceiptAction(token);
+    setBusy(false);
+    setMsg(res.ok ? { ok: true, text: `Ricevuta n. ${res.data.number} inviata alla tua email.` } : { ok: false, text: res.error });
+  }
+  return (
+    <>
+      <button type="button" className={className} onClick={send} disabled={busy || msg?.ok}>
+        <Mail size={18} aria-hidden /> {busy ? 'Invio…' : 'Inviami la ricevuta'}
+      </button>
+      {msg && (
+        <p role={msg.ok ? 'status' : 'alert'} className={`w-full text-center text-pub-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>
+          {msg.text}
+        </p>
+      )}
+    </>
   );
 }

@@ -4,13 +4,15 @@ import { CheckCircle2, CloudOff, Printer } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { METHOD_LABEL, type PrinterSettings, type Sale } from '@/lib/cash/types';
 import { formatMoney } from '@/lib/money';
+import type { ApiFn } from './api';
 import { BigButton } from './Keypad';
+import { ReceiptEmail } from './ReceiptEmail';
 import { printSale, usePrinter } from './printing';
 
-type Props = { sale: Sale; printer: PrinterSettings; editionTitle: string; operatorName?: string; /** Stampare di nuovo dopo la prima stampa (pos.reprint). */ canReprint?: boolean; onNext: () => void };
+type Props = { /** Per la ricevuta via email; senza, il pulsante non compare. */ api?: ApiFn; sale: Sale; printer: PrinterSettings; editionTitle: string; operatorName?: string; /** Stampare di nuovo dopo la prima stampa (pos.reprint). */ canReprint?: boolean; onNext: () => void };
 
 /** Vendita fatta: numero grande da dire al cliente, resto, stampa (§12.1 punto 6). */
-export function SaleDone({ sale, printer, editionTitle, operatorName, canReprint = true, onNext }: Props) {
+export function SaleDone({ api, sale, printer, editionTitle, operatorName, canReprint = true, onNext }: Props) {
   const printerState = usePrinter();
   const [printError, setPrintError] = useState('');
   const [printing, setPrinting] = useState(false);
@@ -76,6 +78,7 @@ export function SaleDone({ sale, printer, editionTitle, operatorName, canReprint
           {printError}
         </p>
       )}
+      {api && !sale.queued && sale.method !== 'complimentary' && sale.totalCents > 0 && <ReceiptEmail api={api} orderId={sale.orderId} />}
       <BigButton className="mt-3" onClick={onNext}>
         Nuova vendita
       </BigButton>

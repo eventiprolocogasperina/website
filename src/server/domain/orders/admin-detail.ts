@@ -10,6 +10,7 @@ import { DomainError } from '@/server/domain/errors';
 import { summarizePayments, type PaymentSummary } from '@/server/domain/payments/status';
 import { decryptIban } from '@/server/domain/refunds/crypto';
 import { loadPanels, type LoadedPanel } from './admin-panels';
+import { isReceiptEligible } from '@/lib/receipts/receipt';
 
 /** "IT60X0542811101000000123456" → "IT60 •••• •••• 3456" (§11, prompt 12). */
 export function maskIbanDisplay(iban: string): string {
@@ -115,6 +116,8 @@ export async function getOrderDetail(ctx: Ctx, code: string, edition: string | n
       paidAt: order.paidAt?.toISOString() ?? null,
       expiresAt: order.expiresAt?.toISOString() ?? null,
       payOnSite: order.payOnSite,
+      /** Ricevuta del contributo disponibile (pagato con un importo in denaro). */
+      hasReceipt: isReceiptEligible(order, pays.filter((p) => p.status === 'succeeded').map((p) => p.method)),
       subtotalCents: order.subtotalCents,
       discountCents: order.discountCents,
       totalCents: order.totalCents,
@@ -147,6 +150,8 @@ export async function getOrderDetail(ctx: Ctx, code: string, edition: string | n
       cancel: !readOnly && allowed(order.channel === 'pos' ? 'pos.void' : 'orders.cancel'),
       refund: !readOnly && allowed('orders.refund'),
       resend: !readOnly && allowed('orders.resend'),
+      // La ricevuta si manda anche per le edizioni archiviate: non modifica l'ordine.
+      sendReceipt: allowed('orders.resend'),
       markPaid: !readOnly && allowed('orders.edit') && allowed('pos.sell'),
       viewIban: allowed('refunds.view_iban'),
       revertCheckin: !readOnly && allowed('checkin.revert'),

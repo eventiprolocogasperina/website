@@ -331,7 +331,7 @@ export default function ReceiptClient({ order }: { order: CashierOrder }) {
             <p style={{ margin: '0 0 0.5rem' }}>
               <strong>PRO LOCO GASPERINA APS</strong><br />
               Associazione di Promozione Sociale - Iscritta al RUNTS<br />
-              C.F. 97003460793 - Gasperina (CZ)
+              C.F. 99330790793 - Gasperina (CZ)
             </p>
             <p style={{ margin: 0, fontStyle: 'italic', color: '#94a3b8' }}>
               Versamento effettuato a titolo di contributo di partecipazione a sostegno delle attività istituzionali ed associative. Non costituisce corrispettivo commerciale (Art. 85 D.Lgs. 117/2017 - Codice del Terzo Settore).

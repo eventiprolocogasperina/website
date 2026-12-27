@@ -6,11 +6,12 @@ import { useSettingsForm } from '@/components/admin/settings/useSettingsForm';
 import { AnnotatedSection, Button, Card, ContextualSaveBar, Field, IconButton, Input, PageHeader, Switch, Textarea } from '@/components/ui';
 import type { SectionValues } from '@/server/domain/settings';
 
-type Initial = { general: SectionValues<'general'>; legacy_notice: SectionValues<'legacy_notice'> };
+type Initial = { general: SectionValues<'general'>; receipts: SectionValues<'receipts'>; legacy_notice: SectionValues<'legacy_notice'> };
 type Topic = SectionValues<'general'>['whatsapp_topics'][number];
 
 const SECTIONS = [
   { id: 'associazione', label: 'Associazione' },
+  { id: 'ricevute', label: 'Ricevute' },
   { id: 'social', label: 'Social' },
   { id: 'seo', label: 'SEO predefinita' },
   { id: 'supporto', label: 'Argomenti di supporto' },
@@ -18,9 +19,11 @@ const SECTIONS = [
 ];
 
 export function GeneralSettingsClient({ initial }: { initial: Initial }) {
-  const form = useSettingsForm(initial as unknown as Record<'general' | 'legacy_notice', Record<string, unknown>>);
+  const form = useSettingsForm(initial as unknown as Record<'general' | 'receipts' | 'legacy_notice', Record<string, unknown>>);
   const g = form.values.general as Initial['general'];
   const n = form.values.legacy_notice as Initial['legacy_notice'];
+  const r = form.values.receipts as Initial['receipts'];
+  const setR = (patch: Partial<Initial['receipts']>) => form.set('receipts', patch);
   const setG = (patch: Partial<Initial['general']>) => form.set('general', patch);
   const setN = (patch: Partial<Initial['legacy_notice']>) => form.set('legacy_notice', patch);
   const text = (key: keyof Initial['general']) => ({ value: String(g[key] ?? ''), onChange: (e: React.ChangeEvent<HTMLInputElement>) => setG({ [key]: e.target.value }) });
@@ -55,6 +58,29 @@ export function GeneralSettingsClient({ initial }: { initial: Initial }) {
               </Field>
               <Field label="Email di contatto">
                 <Input {...text('contact_email')} type="email" />
+              </Field>
+            </div>
+          </AnnotatedSection>
+        </Card>
+        <Card id="ricevute">
+          <AnnotatedSection
+            title="Ricevute"
+            description="Intestazione e diciture della ricevuta in PDF di ogni contributo, online e in cassa. Nome, codice fiscale e indirizzo sono quelli qui sopra. La dicitura predefinita vale per un’APS iscritta al RUNTS in regime forfetario (art. 86)."
+          >
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Titolo della ricevuta">
+                  <Input value={r.receipt_title} onChange={(e) => setR({ receipt_title: e.target.value })} maxLength={80} />
+                </Field>
+                <Field label="Partita IVA" help="Facoltativa: lasciala vuota se non va sulla ricevuta.">
+                  <Input value={r.association_vat_number} onChange={(e) => setR({ association_vat_number: e.target.value })} inputMode="numeric" />
+                </Field>
+              </div>
+              <Field label="Dicitura legale" help="In fondo a ogni ricevuta.">
+                <Textarea value={r.receipt_legal_text} onChange={(e) => setR({ receipt_legal_text: e.target.value })} maxLength={600} rows={3} />
+              </Field>
+              <Field label="Imposta di bollo" help="Compare solo sulle ricevute sopra 77,47 €. Le APS iscritte al RUNTS ne sono esenti: lascia vuoto.">
+                <Input value={r.receipt_stamp_text} onChange={(e) => setR({ receipt_stamp_text: e.target.value })} maxLength={300} placeholder="Lascia vuoto se l’associazione è esente" />
               </Field>
             </div>
           </AnnotatedSection>

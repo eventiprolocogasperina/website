@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, CalendarPlus, Download, Info, Undo2 } from 'lucide-react';
+import { ArrowRight, CalendarDays, CalendarPlus, Download, FileText, Info, Undo2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -9,7 +9,7 @@ import { Reveal } from '@/components/public/motion';
 import { pillSecondary, VisitBanner } from '@/components/public/OrderInfo';
 import { OrderTickets } from '@/components/public/OrderTickets';
 import { getOrderByToken, maskEmail } from '@/server/domain/checkout/my-tickets';
-import { ChangeDate, RefundRequest } from './MyTicketsActions';
+import { ChangeDate, RefundRequest, SendReceiptButton } from './MyTicketsActions';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'I miei biglietti', robots: { index: false, follow: false }, referrer: 'no-referrer' };
@@ -36,6 +36,8 @@ export default async function MyTicketsPage({ params }: { params: Promise<{ toke
   const order = await getOrderByToken((await params).token);
   if (!order) notFound();
   const paid = order.status === 'paid' || order.status === 'partially_refunded';
+  // Ricevuta del contributo: anche per ordini poi rimborsati, purché pagati con un importo.
+  const hasReceipt = !!order.paidAt && order.totalCents > 0 && (paid || order.status === 'refunded');
   return (
     <EventPageShell edition={order.edition} eyebrow="I miei biglietti">
       <div className="mx-auto flex max-w-3xl flex-col gap-5">
@@ -68,6 +70,15 @@ export default async function MyTicketsPage({ params }: { params: Promise<{ toke
             <a href={`/i-miei-biglietti/${order.accessToken}/calendario.ics`} className={pillSecondary}>
               <CalendarPlus size={18} aria-hidden /> Aggiungi al calendario
             </a>
+          </div>
+        )}
+
+        {hasReceipt && (
+          <div className="flex flex-wrap justify-center gap-2">
+            <a href={`/i-miei-biglietti/${order.accessToken}/ricevuta.pdf`} className={pillSecondary}>
+              <FileText size={18} aria-hidden /> Scarica la ricevuta
+            </a>
+            {order.customer && <SendReceiptButton token={order.accessToken} className={pillSecondary} />}
           </div>
         )}
 

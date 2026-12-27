@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { cancelOrderAction, markPaidAction, moveSessionAction, paylinkFromOrderAction, setBlacklistAction, updateOrderCustomerAction } from '@/app/admin/(org)/ordini/actions';
+import { cancelOrderAction, markPaidAction, sendReceiptAction, moveSessionAction, paylinkFromOrderAction, setBlacklistAction, updateOrderCustomerAction } from '@/app/admin/(org)/ordini/actions';
 import { Button, Dialog, DialogContent, Field, Input, Select, Textarea, toast } from '@/components/ui';
 import type { ActionResult } from '@/server/admin/run-action';
 import { formatMoney } from '@/lib/money';
@@ -215,6 +215,30 @@ export function PaylinkDialog({ d, products, onClose }: Props & { products: Arra
           <Input type="number" min={0} max={50} inputMode="numeric" value={qty[p.id] ?? 0} onChange={(e) => setQty({ ...qty, [p.id]: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })} />
         </Field>
       ))}
+    </ActionDialog>
+  );
+}
+
+/** Ricevuta del contributo per email: all'indirizzo del cliente o a quello che scrivi (non viene salvato). */
+export function SendReceiptDialog({ d, onClose }: Props) {
+  const [email, setEmail] = useState(d.customer?.email ?? '');
+  return (
+    <ActionDialog
+      title="Invia ricevuta"
+      description="Il PDF della ricevuta del contributo parte per email. Un indirizzo diverso da quello del cliente non viene salvato."
+      confirm="Invia ricevuta"
+      ready={/^\S+@\S+\.\S+$/.test(email.trim())}
+      run={() => sendReceiptAction(d.order.id, email)}
+      onSuccess={(data) => {
+        const r = data as { to: string; number: string };
+        toast.success(`Ricevuta n. ${r.number} inviata a ${r.to}`);
+        onClose();
+      }}
+      onClose={onClose}
+    >
+      <Field label="Email">
+        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+      </Field>
     </ActionDialog>
   );
 }

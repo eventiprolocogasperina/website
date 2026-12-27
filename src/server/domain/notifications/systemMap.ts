@@ -26,7 +26,7 @@ const NODES: Array<Pick<MapNode, 'id' | 'label' | 'role'>> = [
   { id: 'sito', label: 'Sito pubblico', role: 'Pagine, eventi, notizie, iscrizioni e contatti' },
   { id: 'ordini', label: 'Ordini', role: 'Carrello, posti, ordini e biglietti' },
   { id: 'pagamenti', label: 'Pagamenti Nexi', role: 'Pagamento con carta e conferma firmata' },
-  { id: 'email', label: 'Email', role: 'Biglietti in PDF e conferme via Resend' },
+  { id: 'email', label: 'Email', role: 'Biglietti e ricevute in PDF, conferme via Resend' },
   { id: 'ingresso', label: 'Ingresso', role: 'Scanner dei QR ai varchi' },
   { id: 'cassa', label: 'Cassa', role: 'Vendite in piazza, turni e chiusura Z' },
   { id: 'rimborsi', label: 'Rimborsi', role: 'Richieste, approvazione e bonifici' },
@@ -48,6 +48,7 @@ const ERROR_RULES: Array<[RegExp, NodeId]> = [
   [/login|password|sessione admin|pin|utenti|auth_secret/i, 'accessi'],
   [/telegram|whatsapp|allarme/i, 'telegram'],
   [/scadenza degli ordini|riepilogo|handler|evento di dominio/i, 'automatismi'],
+  [/ricevuta del contributo/i, 'ordini'],
   [/ordin|zuccaland date|bookings|clienti|cliente|partecipanti/i, 'ordini'],
   [/sitemap|trasparenza|contatti|sito pubblico|news|events|page content/i, 'sito'],
 ];

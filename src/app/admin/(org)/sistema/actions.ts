@@ -14,7 +14,7 @@ import { testPaymentForm } from '@/server/integrations/nexi/test-payment';
 
 // Server Action delle pagine di Sistema (prompt 18): sottili, chiamano i servizi di dominio.
 
-const SECTIONS = ['general', 'legacy_notice', 'telegram', 'whatsapp'] as const satisfies readonly SettingsSection[];
+const SECTIONS = ['general', 'receipts', 'legacy_notice', 'telegram', 'whatsapp'] as const satisfies readonly SettingsSection[];
 
 export async function saveSettingsAction(section: SettingsSection, values: Record<string, unknown>) {
   const s = z.enum(SECTIONS).parse(section);
