@@ -1,4 +1,4 @@
-import { ArrowRight, Ticket } from 'lucide-react';
+import { ArrowRight, Hourglass, Ticket } from 'lucide-react';
 import type { BlockProps } from './schema';
 import type { BlockData } from './types';
 import { display, euro } from './ui';
@@ -57,6 +57,16 @@ export function CTAAcquistoBlock({ props, data }: { props: BlockProps<'CTAAcquis
         ) : (
           <p role="status" className="mt-6 inline-block rounded-full bg-white/15 px-5 py-2.5 font-semibold">
             {closedText(data.edition?.status)}
+          </p>
+        )}
+        {data.waitlistHref && (
+          <p className="mt-4">
+            <a
+              href={data.waitlistHref}
+              className="inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-white/80 px-6 py-2.5 font-extrabold text-[var(--brand-fg)] no-underline hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <Hourglass size={18} aria-hidden /> {data.checkoutHref ? 'Data esaurita? Lista d’attesa' : 'Mettiti in lista d’attesa'}
+            </a>
           </p>
         )}
       </div>

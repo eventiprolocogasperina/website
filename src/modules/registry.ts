@@ -12,6 +12,7 @@ import { routeStops } from './route-stops/module';
 import { timeSlots } from './time-slots/module';
 import type { EditionModule, ModuleKey } from './types';
 import { visitorPhotos } from './visitor-photos/module';
+import { waitlist } from './waitlist/module';
 
 export const MODULES: EditionModule[] = [
   timeSlots,
@@ -26,6 +27,7 @@ export const MODULES: EditionModule[] = [
   landingPage,
   paylink,
   broadcast,
+  waitlist,
 ] as EditionModule[];
 
 export const MODULE_KEYS = MODULES.map((m) => m.key);

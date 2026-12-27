@@ -113,12 +113,16 @@ type ResolveOpts = {
   preview?: boolean;
 };
 
-async function checkoutHref(e: EditionRow, s: SeriesRow | null, legacyPageLive: boolean): Promise<string | null> {
-  if (e.status !== 'on_sale' && e.status !== 'live') return null;
+/** Dove portano "Acquista" e la lista d'attesa (modulo waitlist); null se non si può. */
+async function purchaseLinks(e: EditionRow, s: SeriesRow | null, legacyPageLive: boolean): Promise<{ checkout: string | null; waitlist: string | null }> {
+  const selling = e.status === 'on_sale' || e.status === 'live';
+  const waitlistOn = e.enabledModules.includes('waitlist') && (selling || e.status === 'sold_out');
+  if (!selling && !waitlistOn) return { checkout: null, waitlist: null };
   const view = await getCheckout(e.slug);
-  if (view?.selling) return `/acquista/${e.slug}`;
+  const waitlist = view?.waitlist ? `/acquista/${e.slug}#lista-attesa` : null;
+  if (view?.selling) return { checkout: `/acquista/${e.slug}`, waitlist };
   // Edizione che vende ancora dalla pagina di oggi (§18.10): si compra lì finché il flag è spento.
-  return legacyPageLive && s?.landingPath ? `${s.landingPath}#acquista` : null;
+  return { checkout: selling && legacyPageLive && s?.landingPath ? `${s.landingPath}#acquista` : null, waitlist };
 }
 
 export async function resolveBlockData(blocks: Block[], o: ResolveOpts): Promise<BlockData> {
@@ -130,12 +134,12 @@ export async function resolveBlockData(blocks: Block[], o: ResolveOpts): Promise
   const sources = [...new Set(visible.flatMap((b) => (b.type === 'Recensioni' && b.props.source ? [b.props.source] : [])))];
   const e = o.edition;
 
-  const [productRows, sponsorRows, galleryRows, reviewRows, href, albums] = await Promise.all([
+  const [productRows, sponsorRows, galleryRows, reviewRows, links, albums] = await Promise.all([
     e && (has('Prezzi') || has('CTAAcquisto') || has('Hero')) ? db.select().from(products).where(and(eq(products.editionId, e.id), eq(products.active, true))).orderBy(asc(products.sort), asc(products.name)) : [],
     has('Sponsor') ? db.select().from(sponsors).where(eq(sponsors.active, true)).orderBy(asc(sponsors.sortOrder)) : [],
     o.preview || categories.length ? db.select().from(gallery).where(o.preview ? undefined : inArray(gallery.category, categories)).orderBy(desc(gallery.createdAt)) : [],
     o.preview || sources.length ? db.select().from(reviews).where(o.preview ? undefined : inArray(reviews.eventId, sources)).orderBy(desc(reviews.createdAt)).limit(200) : [],
-    e ? checkoutHref(e, o.series, o.legacyPageLive) : null,
+    e ? purchaseLinks(e, o.series, o.legacyPageLive) : null,
     Promise.all(albumNames.map(async (name) => [name, await loadAlbum(name)] as const)).then(Object.fromEntries),
   ]);
 
@@ -145,7 +149,8 @@ export async function resolveBlockData(blocks: Block[], o: ResolveOpts): Promise
     preview: o.preview,
     edition: e ? { slug: e.slug, title: e.title, year: e.year, startsAt: e.startsAt?.toISOString() ?? null, endsAt: e.endsAt?.toISOString() ?? null, location: e.location, status: e.status } : null,
     series: o.series ? { id: o.series.id, slug: o.series.slug, name: o.series.name, landingPath: o.series.landingPath } : null,
-    checkoutHref: href,
+    checkoutHref: links?.checkout ?? null,
+    waitlistHref: links?.waitlist ?? null,
     prices: productRows.filter((p) => channelAllows(p, 'online')).map((p) => ({ id: p.id, name: p.name, description: p.description, priceCents: p.priceCents, extra: p.kind !== 'ticket' })),
     sponsors: sponsorRows.map((s) => ({ name: s.name, logoUrl: s.logoUrl, websiteUrl: s.websiteUrl })),
     gallery: group(
