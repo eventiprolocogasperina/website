@@ -4,6 +4,7 @@ import { newBlock, readBlocks, type Block } from '@/components/public/blocks/sch
 import type { BlockData } from '@/components/public/blocks/types';
 import { ALBUMS, loadAlbum } from '@/lib/data/albums';
 import { formatDate } from '@/lib/dates';
+import { isPosOnly } from '@/lib/edition-setup';
 import { getDb } from '@/server/db/client';
 import { editions, gallery, products, reviews, series, sponsors } from '@/server/db/schema';
 import { getCheckout } from '@/server/domain/checkout';
@@ -38,7 +39,8 @@ export async function seriesByPath(path: string): Promise<SeriesRow | null> {
 
 async function seriesEditions(seriesId: string): Promise<EditionRow[]> {
   const rows = await getDb().select().from(editions).where(eq(editions.seriesId, seriesId)).orderBy(desc(editions.startsAt));
-  return rows.filter((e) => !HIDDEN.includes(e.status));
+  // Un'edizione "Solo cassa" non ha pagina pubblica: non prende il posto della pagina del format.
+  return rows.filter((e) => !HIDDEN.includes(e.status) && !isPosOnly(e.moduleSettings));
 }
 
 export type ResolvedPage = { series: SeriesRow; edition: EditionRow | null; blocks: Block[]; data: BlockData; theme: string | null };

@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
+import { isPosOnly } from '@/lib/edition-setup';
 import { readBrand, type EditionBrand } from '@/lib/edition-theme';
 import { editionLinks, type EditionLinks } from '@/lib/public/edition-links';
 import { moduleSettings } from '@/modules/registry';
@@ -90,7 +91,7 @@ const sessionOpen = (s: { status: string; startsAt: Date }, t: TimeSlotSettings,
 export async function getCheckout(slug: string, now = new Date()): Promise<CheckoutView | null> {
   const db = getDb();
   const [edition] = await db.select().from(editions).where(eq(editions.slug, slug));
-  if (!edition || !(VISIBLE as readonly string[]).includes(edition.status)) return null;
+  if (!edition || !(VISIBLE as readonly string[]).includes(edition.status) || isPosOnly(edition.moduleSettings)) return null;
   const [sessionRows, productRows, [format]] = await Promise.all([
     db.select().from(sessions).where(eq(sessions.editionId, edition.id)).orderBy(asc(sessions.startsAt), asc(sessions.sort)),
     db.select().from(products).where(eq(products.editionId, edition.id)).orderBy(asc(products.sort), asc(products.name)),

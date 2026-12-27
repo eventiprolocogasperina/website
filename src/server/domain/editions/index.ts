@@ -15,7 +15,7 @@ import '@/server/domain/pages/handlers';
 import { assertClosingComplete } from './closing';
 import { bumpYear, prepareCopiedBlocks, remapIds, shiftInstant, shiftSession, weekdayPreservingShift } from './duplicate';
 import { isReadOnly, transitionFor } from './lifecycle';
-import { opensSales, SETUP_SETTINGS_KEY } from '@/lib/edition-setup';
+import { opensSales, readSetupState, SETUP_SETTINGS_KEY } from '@/lib/edition-setup';
 import { assertSalesReady } from './setup';
 import { ACTIVE_STATUSES, EDITION_STATUSES, NAV_MODULES, type EditionDot, type EditionSummary } from './types';
 
@@ -313,7 +313,16 @@ export async function duplicateEdition(ctx: Ctx, sourceSlug: string, target: { t
     for (const r of srcRegisters) {
       const [row] = await tx
         .insert(cashRegisters)
-        .values({ editionId: copy.id, name: r.name, productIds: r.productIds ? mapIds(r.productIds) : null, printerSettings: r.printerSettings, issuesNumbers: r.issuesNumbers, active: r.active, sort: r.sort })
+        .values({
+          editionId: copy.id,
+          name: r.name,
+          productIds: r.productIds ? mapIds(r.productIds) : null,
+          printerSettings: r.printerSettings,
+          issuesNumbers: r.issuesNumbers,
+          allowOpenAmount: r.allowOpenAmount,
+          active: r.active,
+          sort: r.sort,
+        })
         .returning({ id: cashRegisters.id });
       ids.set(r.id, row.id);
     }
@@ -397,12 +406,14 @@ export async function changeEditionStatus(ctx: Ctx, slug: string, input: z.input
   const data = ChangeStatusInput.parse(input);
   const event = await withTransaction(async (tx) => {
     const before = await editionForWrite(tx, slug);
-    const transition = transitionFor(before.status, data.to);
+    const kind = readSetupState(before.moduleSettings).kind;
+    const transition = transitionFor(before.status, data.to, kind);
     if (!transition) throw new DomainError('CONFLICT', { message: 'Questo passaggio di stato non è possibile.' });
     assertCan(ctx, transition.permission, slug);
     if (data.to === 'archived') await assertClosingComplete(tx, before);
-    // Le vendite si aprono solo con i passi necessari fatti (date con capienza, biglietto, pagina, regolamento).
-    if (opensSales(before.status, data.to)) await assertSalesReady(tx, before);
+    // Le vendite si aprono solo con i passi necessari fatti (date con capienza, biglietto, pagina, regolamento);
+    // la cassa di un'edizione "Solo cassa" con la data e una cassa che ha dei prodotti.
+    if (opensSales(before.status, data.to, kind ?? 'sales')) await assertSalesReady(tx, before);
     const now = new Date();
     await tx
       .update(editions)

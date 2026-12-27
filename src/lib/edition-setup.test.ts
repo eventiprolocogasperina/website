@@ -173,3 +173,43 @@ describe('copia di un’edizione', () => {
     expect(prepareCopiedBlocks(null, { fromYear: 2026, toYear: 2027, days: 364 })).toEqual([]);
   });
 });
+
+describe('edizione "Solo cassa"', () => {
+  const posItem = { kind: 'food', active: true, channels: ['pos'], priceCents: 300, openPrice: false };
+  const pos: SetupFacts = { ...empty, kind: 'pos', publicPageMode: 'generic' };
+
+  it('ha solo data, casse e apertura, tutti necessari', () => {
+    const list = computeSetupChecklist(pos);
+    expect(stepsFor('pos')).toEqual(['dates', 'registers', 'publish']);
+    expect(list.items.map((i) => [i.key, i.required])).toEqual([
+      ['dates', true],
+      ['registers', true],
+      ['publish', true],
+    ]);
+    expect(list.items.map((i) => i.label)).toEqual(['Date e luogo', 'Casse e prodotti', 'Apri la cassa']);
+    expect(list.salesBlockers.map((b) => b.key)).toEqual(['dates', 'registers']);
+  });
+
+  it('la cassa si apre con giorno, luogo e una cassa con dei prodotti, senza biglietti né pagina', () => {
+    const noProducts = { ...pos, location: 'Gasperina', startsAt: new Date('2027-01-12T00:00:00Z'), registers: 1 };
+    expect(computeSetupChecklist(noProducts).salesBlockers.map((b) => b.detail)).toEqual(['Nessun prodotto in vendita in cassa']);
+    const ready = { ...noProducts, products: [posItem, posItem] };
+    const list = computeSetupChecklist(ready);
+    expect(list.salesBlockers).toEqual([]);
+    expect(list.items.find((i) => i.key === 'registers')?.detail).toBe('1 cassa attiva · 2 prodotti');
+    expect(statusOf({ ...ready, status: 'live' }).publish).toBe('done');
+    expect(salesBlockedMessage(computeSetupChecklist(pos).salesBlockers.slice(0, 1), 'pos')).toMatch(/^Prima di aprire la cassa completa: Date e luogo/);
+  });
+
+  it('apre la cassa dalla bozza (o da sospesa) a in corso', () => {
+    expect(opensSales('draft', 'live', 'pos')).toBe(true);
+    expect(opensSales('suspended', 'live', 'pos')).toBe(true);
+    expect(opensSales('live', 'concluded', 'pos')).toBe(false);
+    expect(opensSales('draft', 'live')).toBe(false);
+  });
+
+  it('legge il tipo salvato', () => {
+    expect(readSetupState({ _setup: { kind: 'pos', skipped: [] } }).kind).toBe('pos');
+    expect(readSetupState({ _setup: { kind: 'altro' } }).kind).toBeNull();
+  });
+});

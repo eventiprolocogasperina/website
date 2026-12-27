@@ -24,7 +24,7 @@ import { formatDateTime } from '@/lib/dates';
 import type { EditionStatus } from '@/server/domain/editions/types';
 import type { ClosingChecklist } from '@/server/domain/editions/closing';
 import type { ModuleView } from '@/server/domain/editions/modules';
-import { changeStatusAction, updateEditionAction } from '../actions';
+import { changeStatusAction, setSetupKindAction, updateEditionAction } from '../actions';
 import { ClosingSection } from './ClosingSection';
 import { CATEGORY_LABELS, EVENT_CATEGORIES } from '@/lib/public/editions';
 import type { UpdateEditionInput } from '@/server/domain/editions';
@@ -44,7 +44,7 @@ type Form = {
   category: string;
 };
 type Transition = { to: EditionStatus; label: string; description: string; typeToConfirm: boolean; disabledReason: string | null };
-type EditionInfo = { slug: string; title: string; status: EditionStatus; readOnly: boolean; concludedAt: string | null; archivedAt: string | null };
+type EditionInfo = { slug: string; title: string; status: EditionStatus; readOnly: boolean; concludedAt: string | null; archivedAt: string | null; posOnly: boolean };
 
 const NONE = '__nessuno';
 
@@ -75,6 +75,7 @@ export function SettingsClient({
   const [error, setError] = useState('');
   const [pending, setPending] = useState<Transition | null>(null);
   const [reason, setReason] = useState('');
+  const [converting, setConverting] = useState(false);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const ro = edition.readOnly;
@@ -107,6 +108,17 @@ export function SettingsClient({
     toast.success(`Stato aggiornato: ${pending!.label.toLowerCase()}`);
     setReason('');
     router.refresh();
+  }
+
+  /** "Trasforma in edizione completa": da solo cassa a con vendite, le vendite fatte restano. */
+  async function convertToFull() {
+    const res = await setSetupKindAction(edition.slug, 'sales');
+    if (!res.ok) {
+      toast.error(res.error);
+      throw new Error(res.error);
+    }
+    toast.success('Ora è un’edizione completa: completa pagina e biglietti dalla procedura guidata');
+    router.push(`/admin/e/${edition.slug}`);
   }
 
   return (
@@ -198,6 +210,18 @@ export function SettingsClient({
           description="Il ciclo di vita dell’edizione: bozza, pubblicata, in vendita, in corso, conclusa, archiviata. “Esaurita” scatta da sola quando i posti finiscono e si toglie se se ne liberano."
         >
           <div className="flex flex-col gap-3">
+            {edition.posOnly && (
+              <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-body">
+                <p>
+                  <span className="font-medium">Edizione solo cassa.</span> Non compare sul sito e non vende online: dalla bozza si apre direttamente la cassa.
+                </p>
+                {!ro && (
+                  <Button variant="secondary" size="sm" className="self-start" onClick={() => setConverting(true)} disabled={dirty}>
+                    Trasforma in edizione completa
+                  </Button>
+                )}
+              </div>
+            )}
             <p className="flex flex-wrap items-center gap-2 text-body">
               Stato attuale: <StatusBadge status={edition.status} />
               {edition.concludedAt && <span className="text-label text-muted">conclusa il {formatDateTime(edition.concludedAt)}</span>}
@@ -262,6 +286,21 @@ export function SettingsClient({
             </Field>
           )}
         </ConfirmDialog>
+      )}
+      {converting && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setConverting(false)}
+          title={`Trasformare ${edition.title} in edizione completa?`}
+          description={
+            edition.status === 'draft'
+              ? 'Si aggiungono i passi di biglietti online, pagina e regolamento. Casse, prodotti e vendite restano come sono.'
+              : 'L’edizione compare subito sul sito con il suo stato attuale. Si aggiungono i passi di biglietti online, pagina e regolamento; casse, prodotti e vendite restano come sono.'
+          }
+          confirmLabel="Trasforma"
+          tone="primary"
+          onConfirm={convertToFull}
+        />
       )}
     </>
   );

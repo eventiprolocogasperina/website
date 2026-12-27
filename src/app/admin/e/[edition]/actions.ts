@@ -1,6 +1,7 @@
 'use server';
 
 import { runAction } from '@/server/admin/run-action';
+import { setSetupKind } from '@/server/domain/editions/setup';
 import {
   deleteDiscount,
   deleteProduct,
@@ -63,6 +64,9 @@ export async function updateEditionAction(edition: string, input: UpdateEditionI
 }
 export async function deleteEditionAction(edition: string) {
   return runAction(['/admin', '/eventi', '/'], (ctx) => deleteEdition(ctx, edition));
+}
+export async function setSetupKindAction(edition: string, kind: string) {
+  return runAction(['/admin', '/eventi', '/'], (ctx) => setSetupKind(ctx, edition, kind));
 }
 export async function changeStatusAction(edition: string, to: EditionStatus, reason: string | null) {
   return runAction(['/admin'], (ctx) => changeEditionStatus(ctx, edition, { to, reason }));
