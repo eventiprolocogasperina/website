@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { closeSession, sessionSummary } from '@/server/domain/cash/sessions';
+import { closeSession, correctOpeningFloat, sessionSummary } from '@/server/domain/cash/sessions';
 import { cassaAccess, cassaPermissions, errorResponse, noStore, readJson } from '../../_lib';
 
 export const dynamic = 'force-dynamic';
@@ -47,6 +47,19 @@ export async function POST(request: Request, { params }: Params) {
     const closed = await closeSession(ctx, { ...body, sessionId: (await params).id } as never);
     const visible = cassaPermissions(ctx, edition).viewTotals ? closed : { ...closed, expectedCashCents: null, differenceCents: null };
     return NextResponse.json(visible, { headers: noStore });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+/** Correzione del fondo cassa a turno aperto (dopo la Z la fa un responsabile dall'admin). */
+export async function PATCH(request: Request, { params }: Params) {
+  const { ctx, denied } = await cassaAccess(request, 'pos.open_close_session');
+  if (denied) return denied;
+  try {
+    const body = (await readJson(request)) as Record<string, unknown>;
+    const r = await correctOpeningFloat(ctx, { openingFloatCents: body.openingFloatCents, reason: body.reason, sessionId: (await params).id } as never);
+    return NextResponse.json({ openingFloatCents: r.toCents }, { headers: noStore });
   } catch (error) {
     return errorResponse(error);
   }

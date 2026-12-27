@@ -97,6 +97,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   <a href="#ingresso">Ingresso e scanner</a>
   <a href="#cassa">Cassa</a>
   <a href="#rimborsi">Rimborsi</a>
+  <a href="#rendiconto">Rendiconto per cassa</a>
   <a href="#accessi">Accessi e ruoli</a>
   <a href="#automatismi">Notifiche e automatismi</a>
   <a href="#novita">Cosa è cambiato</a>
@@ -237,6 +238,7 @@ stateDiagram-v2
   Conclusa --> Archiviata: Archivia (checklist completa)
   Archiviata --> [*]
   </pre></div>
+  <p class="cap"><b>Edizione “Solo cassa”</b> (una serata o una sagra del circuito): Bozza → In corso con “Apri la cassa” (servono giorno, luogo e una cassa con prodotti), poi Conclusa e Archiviata. Non passa da Pubblicata né da In vendita, non compare sul sito (calendario, pagina del format, sitemap, checkout) e il canale online è rifiutato. “Trasforma in edizione completa” la riporta al ciclo normale.</p>
   <p class="cap">Da Pubblicata, In vendita, Esaurita e In corso si può anche Sospendere. Un'edizione archiviata è in sola lettura per sempre. <b>Eliminare</b> (Impostazioni dell'edizione o scheda del format, solo titolare e amministratori) è possibile solo per ciò che non ha storia: nessun ordine, incasso, ingresso o costo; un format senza edizioni né iscritti ad Avvisami. Un'edizione archiviata si elimina solo se non ha storia. Prima di archiviare la checklist di chiusura chiede: niente ordini in attesa, rimborsi chiusi, rendiconto finale, più i controlli dei moduli.</p>
 </section>
 
@@ -366,7 +368,7 @@ flowchart LR
   <h2>Cassa</h2>
   <div class="cols">
     <div class="box"><h3>Cassa vecchia <code>/cashier</code> <span class="badge b-old">In uso oggi</span></h3><ul><li>Accesso con il codice evento (finché <code>legacy_event_code</code> non è <code>false</code>) o con un telefono abbinato.</li><li>Vendite e stati dei piatti, stream in tempo reale.</li></ul></div>
-    <div class="box"><h3>Cassa nuova <code>/cassa</code> <span class="badge b-new">Pronto</span></h3><ul><li>Solo telefoni abbinati, ognuno legato a una cassa e con i suoi permessi.</li><li><b>Turno</b>: apertura con il fondo cassa; due telefoni sulla stessa cassa condividono il turno.</li><li><b>Vendita</b>: un ordine "cassa" pagato subito; prezzi e scorte decisi dal server. Sull'ultima porzione, con due telefoni, uno vende e l'altro riceve "esaurito".</li><li><b>Offline</b>: le vendite fatte senza rete si accettano sempre e si segnalano in admin.</li><li><b>Annullo</b>: chiede il PIN di un responsabile, salvo permesso.</li><li><b>Chiusura Z</b>: conteggio per taglio, atteso contro contato, differenza con nota sopra 1 €, numero Z progressivo.</li><li><b>Reparti</b> (modulo): le righe vanno allo schermo di preparazione, con lo schermo "Pronti" opzionale.</li></ul></div>
+    <div class="box"><h3>Cassa nuova <code>/cassa</code> <span class="badge b-new">Pronto</span></h3><ul><li>Solo telefoni abbinati, ognuno legato a una cassa e con i suoi permessi.</li><li><b>Turno</b>: apertura con il fondo cassa; due telefoni sulla stessa cassa condividono il turno. Il fondo si corregge: a turno aperto dal telefono (menu › Correggi il fondo cassa), dopo la Z solo da un responsabile in admin (Cassa › Turni) con il motivo, spostando atteso e differenza; tutto nel registro attività.</li><li><b>Vendita</b>: un ordine "cassa" pagato subito; prezzi e scorte decisi dal server. Sull'ultima porzione, con due telefoni, uno vende e l'altro riceve "esaurito".</li><li><b>Offline</b>: le vendite fatte senza rete si accettano sempre e si segnalano in admin.</li><li><b>Annullo</b>: chiede il PIN di un responsabile, salvo permesso.</li><li><b>Chiusura Z</b>: conteggio per taglio, atteso contro contato, differenza con nota sopra 1 €, numero Z progressivo.</li><li><b>Reparti</b> (modulo): le righe vanno allo schermo di preparazione, con lo schermo "Pronti" opzionale.</li></ul></div>
   </div>
   <p>La cassa registra <b>contributi</b>, non vendite con scontrino fiscale: nessuna IVA (APS iscritta al RUNTS, regime forfetario dell'art. 86 CTS).</p>
   <p><b>Ricevute dei contributi.</b> Ogni ordine pagato con un importo in denaro (cassa, online, pay-link, admin) riceve un numero di ricevuta al pagamento. Prima di creare il PDF si inseriscono o confermano i dati del destinatario (persona: nome, cognome, codice fiscale, email; ente: denominazione, codice fiscale o partita IVA, sede facoltativa, email), salvati solo sulla ricevuta. L'invio è facoltativo: dopo un contributo la cassa mostra "Ricevuta" (il cliente detta i dati); in "I miei biglietti" il cliente intesta, scarica o si fa mandare la ricevuta; in admin il dettaglio ordine ha "Ricevuta del contributo" (salva e scarica, salva e invia). Intestazione e dicitura legale si cambiano da Sistema › Impostazioni › Ricevute. La stampa userà gli stessi dati quando collegheremo la stampante.</p>
@@ -378,6 +380,20 @@ flowchart LR
     <div class="box"><h3>Vecchio <span class="badge b-old">In uso oggi</span></h3><ul><li>Modulo pubblico <code>/zuccaland/rimborso</code> → <code>/api/refunds</code>.</li><li>IBAN validato (struttura e checksum) e salvato.</li><li>Senza importo: si assume l'intero ordine.</li></ul></div>
     <div class="box"><h3>Nuovo <span class="badge b-new">Pronto</span></h3><ol class="steps" style="margin:0"><li>Richiesta da "I miei biglietti" (serve il token dell'ordine).</li><li>IBAN validato e <b>cifrato</b>; non compare mai nel registro.</li><li>In admin: approva o rifiuta con motivo.</li><li>"Segna eseguito" dopo il bonifico: lo stato dell'ordine si ricalcola.</li></ol></div>
   </div>
+</section>
+
+<section id="rendiconto">
+  <h2>Rendiconto per cassa (Modello D)</h2>
+  <p>Admin › Associazione › Rendiconto per cassa, solo titolare e amministratori (<code>rendiconto.manage</code>). Un rendiconto per anno solare, secondo il Modello D del DM 5 marzo 2020.</p>
+  <ol class="steps">
+    <li><b>Entrate degli eventi</b>: pagamenti riusciti (Nexi, contanti, POS, bonifico; non gli omaggi) alla data dell'incasso, meno i rimborsi pagati alla data del rimborso. Vanno nella sezione scelta per l'evento: A7, B3, C2 (raccolta occasionale) o C1. Senza scelta vale quella dell'edizione precedente dello stesso format, altrimenti B.</li>
+    <li><b>Costi</b>: solo quelli pagati, alla data del pagamento. Voce automatica da sezione dell'evento e categoria (costi generali in A), o scelta a mano sul costo.</li>
+    <li><b>Prima nota</b>: quote, contributi, sponsor, banca, commissioni e giroconti cassa↔banca. Si annulla, non si cancella.</li>
+    <li><b>Saldi</b>: cassa (contanti) e banca al 31/12 = saldi d'apertura + movimenti; si correggono con l'estratto conto. Controllo di quadratura come nel modello.</li>
+    <li><b>Ogni voce</b> si può correggere a mano. <b>Approva</b> (data dell'assemblea e quadratura a zero) blocca gli importi: diventano il confronto dell'anno dopo. Solo il titolare riapre.</li>
+    <li><b>Importa da Excel</b> un Modello D compilato (es. il 2025): l'anno diventa "importato" e fa da confronto e saldi d'apertura.</li>
+    <li>PDF (con i rendiconti delle raccolte fondi occasionali in allegato) ed Excel con le formule.</li>
+  </ol>
 </section>
 
 <section id="accessi">
@@ -403,6 +419,7 @@ flowchart LR
     <tr><td><code>refund.requested</code></td><td>Avviso Telegram: c'è un rimborso da guardare</td></tr>
     <tr><td><code>cash.session_closed</code></td><td>Resoconto della chiusura Z su Telegram</td></tr>
     <tr><td><code>edition.on_sale</code></td><td>Email "Avvisami" a chi si era iscritto</td></tr>
+    <tr><td>Pulsante in Admin › edizione › Messaggi (mai automatico)</td><td>Email di ringraziamento dopo l'evento con link alle foto e alla recensione, una volta per persona, solo con edizione in corso o conclusa</td></tr>
     <tr><td>Ordine creato, scaduto, annullato, rimborsato, spostato</td><td>Si ricalcola se l'edizione è esaurita o torna in vendita</td></tr>
   </table></div>
   <h3>Lavori pianificati (Vercel Cron)</h3>

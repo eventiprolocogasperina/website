@@ -9,5 +9,6 @@ export * from './transparency';
 export * from './site';
 export * from './notifications';
 export * from './costs';
+export * from './rendiconto';
 export * from './waitlist';
 export * from './receipts';

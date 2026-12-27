@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Ctx } from '@/server/auth/context-shared';
 import { hashPassword } from '@/server/auth/password';
-import { auditLog, cashSales, devices, editions, orderLines, ordersV2, payments, products, quotaProducts, quotas, refundsV2, roleAssignments, users } from '@/server/db/schema';
+import { auditLog, cashSales, cashSessions, devices, editions, orderLines, ordersV2, payments, products, quotaProducts, quotas, refundsV2, roleAssignments, users } from '@/server/db/schema';
 import { DomainError } from '@/server/domain/errors';
 import { createEdition, owner, roleOn, type Fixture } from '@/test/fixtures';
 import { closeTestDb, getDb } from '@/test/pg-client';
@@ -14,7 +14,7 @@ import { departmentQueue, readyNumbers, setPrepStatus } from './departments';
 import { saveRegister } from './registers';
 import { cashReport, reportCsv } from './report';
 import { recentSales, sell, type SellInput } from './sales';
-import { closeSession, openSession, sessionSummary } from './sessions';
+import { closeSession, correctOpeningFloat, openSession, sessionSummary } from './sessions';
 import { voidSale } from './void';
 import { changeSaleMethod, findSalesByNumber } from './correct';
 
@@ -169,6 +169,23 @@ describe.skipIf(!enabled)('cassa sul database', () => {
     expect(log).toMatchObject({ reason: 'Pagato col POS', before: { method: 'cash' }, after: { method: 'card_pos' } });
   });
 
+  it('fondo sbagliato all’apertura: a turno aperto lo corregge chi apre e chiude il turno, con traccia nel registro', async () => {
+    const before = await sessionSummary(phone1, sessionId);
+    expect(await errorCode(correctOpeningFloat(roleOn('gate', f.slug), { sessionId, openingFloatCents: 500 }))).toBe('FORBIDDEN');
+    expect(await correctOpeningFloat(phone1, { sessionId, openingFloatCents: 500 })).toMatchObject({ fromCents: 5000, toCents: 500, expectedCashCents: null });
+    expect((await sessionSummary(phone1, sessionId)).expectedCashCents).toBe(before.expectedCashCents - 4500);
+    expect(await errorCode(correctOpeningFloat(phone2, { sessionId, openingFloatCents: 500 }))).toBe('CONFLICT');
+    await correctOpeningFloat(phone2, { sessionId, openingFloatCents: 5000, reason: 'Era giusto 50 €' });
+    expect((await sessionSummary(phone1, sessionId)).expectedCashCents).toBe(before.expectedCashCents);
+    const logs = await getDb().select().from(auditLog).where(and(eq(auditLog.entityId, sessionId), eq(auditLog.action, 'cash.session_float_corrected')));
+    expect(logs.map((l) => [l.before, (l.after as { openingFloatCents: number }).openingFloatCents])).toEqual(
+      expect.arrayContaining([
+        [{ openingFloatCents: 5000 }, 500],
+        [{ openingFloatCents: 500 }, 5000],
+      ]),
+    );
+  });
+
   it('chiusura Z: atteso contro contato, nota oltre 1 €, numero progressivo, totali uguali al rendiconto', async () => {
     const live = await sessionSummary(phone1, sessionId);
     // Fondo 50 € + contanti incassati − storni in contanti del turno.
@@ -202,6 +219,19 @@ describe.skipIf(!enabled)('cassa sul database', () => {
     expect(csv).toContain('Prodotto;Panino');
     expect(csv).not.toMatch(/IVA|fiscale/i);
     expect(await errorCode(cashReport(phone1, f.slug))).toBe('FORBIDDEN');
+  });
+
+  it('fondo corretto dopo la Z: solo un responsabile dall’admin, col motivo; atteso e differenza si spostano, il contato no', async () => {
+    const [z] = await getDb().select().from(cashSessions).where(eq(cashSessions.id, sessionId));
+    expect(await errorCode(correctOpeningFloat(phone1, { sessionId, openingFloatCents: 4000, reason: 'Errore' }))).toBe('FORBIDDEN');
+    expect(await errorCode(correctOpeningFloat(roleOn('cashier', f.slug), { sessionId, openingFloatCents: 4000, reason: 'Errore' }))).toBe('FORBIDDEN');
+    expect(await errorCode(correctOpeningFloat(owner, { sessionId, openingFloatCents: 4000 }))).toBe('VALIDATION');
+    const r = await correctOpeningFloat(owner, { sessionId, openingFloatCents: 4000, reason: 'Il fondo era 40 €' });
+    expect(r).toEqual({ fromCents: 5000, toCents: 4000, expectedCashCents: z.expectedCashCents! - 1000, differenceCents: z.differenceCents! + 1000 });
+    const [after] = await getDb().select().from(cashSessions).where(eq(cashSessions.id, sessionId));
+    expect(after).toMatchObject({ openingFloatCents: 4000, countedCashCents: z.countedCashCents, zReportNumber: z.zReportNumber, expectedCashCents: r.expectedCashCents, differenceCents: r.differenceCents });
+    const [log] = await getDb().select().from(auditLog).where(and(eq(auditLog.entityId, sessionId), eq(auditLog.reason, 'Il fondo era 40 €')));
+    expect(log).toMatchObject({ action: 'cash.session_float_corrected', before: { openingFloatCents: 5000, differenceCents: z.differenceCents } });
   });
 
   it('reparti: comande da preparare, spostamento di colonna, numeri pronti solo con lo schermo acceso', async () => {

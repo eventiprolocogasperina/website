@@ -45,7 +45,7 @@ export function SetupChecklistCard({ edition, list }: { edition: string; list: C
   return (
     <Card
       title="Da completare"
-      description={`${list.done} di ${list.total} passi fatti${list.kind === 'info' ? ' · evento solo informativo' : ''}`}
+      description={`${list.done} di ${list.total} passi fatti${list.kind === 'info' ? ' · evento solo informativo' : list.kind === 'pos' ? ' · solo cassa, non compare sul sito' : ''}`}
       actions={
         <ButtonLink href={`${base}/procedura`} size="sm" icon={ListChecks}>
           Riprendi la procedura
@@ -57,6 +57,12 @@ export function SetupChecklistCard({ edition, list }: { edition: string; list: C
           <span className="text-muted">Le vendite si aprono quando sono fatti i passi necessari: {list.salesBlockers.map((b) => b.label).join(', ')}.</span>
         ) : list.kind === 'sales' ? (
           <span className="text-success">I passi necessari sono fatti: puoi aprire le vendite.</span>
+        ) : list.kind === 'pos' ? (
+          list.salesBlockers.length > 0 ? (
+            <span className="text-muted">La cassa si apre quando sono fatti i passi necessari: {list.salesBlockers.map((b) => b.label).join(', ')}.</span>
+          ) : (
+            <span className="text-success">I passi necessari sono fatti: puoi aprire la cassa.</span>
+          )
         ) : undefined
       }
     >

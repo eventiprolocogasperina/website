@@ -4,7 +4,7 @@ import type { Ctx } from '@/server/auth/context-shared';
 import { computeAvailability, soldKey } from '../quotas/availability';
 import { planBackfill, slugify, statusFromDate, type LegacyEventRow } from './backfill';
 import { bumpYear, shiftInstant, shiftSession, weekdayPreservingShift } from './duplicate';
-import { isReadOnly, TRANSITIONS, transitionFor } from './lifecycle';
+import { isReadOnly, POS_ONLY_TRANSITIONS, TRANSITIONS, transitionFor, transitionsFor } from './lifecycle';
 import type { EditionSummary } from './types';
 
 vi.mock('server-only', () => ({}));
@@ -269,8 +269,20 @@ describe('ciclo di vita', () => {
   });
 
   it('si archivia solo dopo aver dichiarato conclusa', () => {
-    const fromAnyOther = Object.entries(TRANSITIONS).filter(([from, list]) => from !== 'concluded' && list.some((t) => t.to === 'archived'));
-    expect(fromAnyOther).toEqual([]);
+    for (const table of [TRANSITIONS, POS_ONLY_TRANSITIONS]) {
+      const fromAnyOther = Object.entries(table).filter(([from, list]) => from !== 'concluded' && list.some((t) => t.to === 'archived'));
+      expect(fromAnyOther).toEqual([]);
+    }
+  });
+
+  it('solo cassa: dalla bozza si apre la cassa, senza pubblicare né aprire le vendite online', () => {
+    expect(transitionFor('draft', 'live', 'pos')?.label).toBe('Apri la cassa');
+    expect(transitionFor('draft', 'published', 'pos')).toBeNull();
+    expect(Object.values(POS_ONLY_TRANSITIONS).flat().some((t) => t.to === 'on_sale' || t.to === 'published')).toBe(false);
+    expect(transitionFor('live', 'concluded', 'pos')?.typeToConfirm).toBe(true);
+    expect(transitionFor('concluded', 'archived', 'pos')?.permission).toBe('editions.archive');
+    expect(transitionFor('draft', 'live')).toBeNull();
+    expect(transitionsFor('draft', null)).toBe(TRANSITIONS.draft);
   });
 });
 

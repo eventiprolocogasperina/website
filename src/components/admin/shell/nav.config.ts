@@ -12,6 +12,7 @@ import {
   Megaphone,
   ClipboardList,
   CreditCard,
+  FileSpreadsheet,
   FileText,
   Globe,
   History,
@@ -90,6 +91,7 @@ export const ORG_NAV: NavGroup[] = [
     items: [
       { label: 'Soci', href: '/admin/soci', permission: 'members.manage', icon: Users, keywords: ['iscritti', 'quote'] },
       { label: 'Costi generali', href: '/admin/costi', permission: 'costs.read', icon: Wallet, keywords: ['spese', 'saldo', 'bilancio', 'riepilogo'] },
+      { label: 'Rendiconto per cassa', href: '/admin/rendiconto', permission: 'rendiconto.manage', icon: FileSpreadsheet, keywords: ['modello d', 'bilancio', 'runts', 'prima nota', 'terzo settore'] },
       { label: 'Inventario', href: '/admin/inventario', permission: 'inventory.read', icon: Package, keywords: ['materiale', 'magazzino', 'attrezzatura'] },
     ],
   },

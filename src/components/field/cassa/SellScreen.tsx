@@ -1,6 +1,6 @@
 'use client';
 
-import { History, LockKeyhole, LogOut, MoreVertical, Repeat, Wallet } from 'lucide-react';
+import { Coins, History, LockKeyhole, LogOut, MoreVertical, Repeat, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, ErrorState, Skeleton, cn } from '@/components/ui';
 import { kv } from '@/lib/cash/offline-queue';
@@ -9,6 +9,7 @@ import type { ApiFn } from './api';
 import { CartBar, CartLines, CartPanel } from './Cart';
 import { CloseShift } from './CloseShift';
 import { CollectOnSite } from './CollectOnSite';
+import { FixFloat } from './FixFloat';
 import { OpenAmount } from './OpenAmount';
 import { Payment, type PaymentChoice } from './Payment';
 import { ProductGrid } from './ProductGrid';
@@ -20,7 +21,7 @@ import { usePosCatalog } from './useCassaData';
 import { cartTotal, openLine, useSaleQueue, type CartLine } from './useSaleQueue';
 
 type Current = { registerId: string; sessionId: string };
-type View = 'sell' | 'cart' | 'pay' | 'done' | 'recent' | 'close' | 'other' | 'collect';
+type View = 'sell' | 'cart' | 'pay' | 'done' | 'recent' | 'close' | 'other' | 'collect' | 'float';
 
 type Props = { api: ApiFn; state: CassaState; cached: boolean; reloadState: () => Promise<void>; logout: (() => Promise<void>) | null };
 
@@ -132,6 +133,11 @@ export function SellScreen({ api, state, cached, reloadState, logout }: Props) {
               Ultime vendite e annulli
             </DropdownMenuItem>
             {state.canClose && (
+              <DropdownMenuItem icon={Coins} onSelect={() => setView('float')} disabled={offline}>
+                Correggi il fondo cassa
+              </DropdownMenuItem>
+            )}
+            {state.canClose && (
               <DropdownMenuItem icon={LockKeyhole} onSelect={() => setView('close')} disabled={offline}>
                 Chiudi il turno
               </DropdownMenuItem>
@@ -147,7 +153,8 @@ export function SellScreen({ api, state, cached, reloadState, logout }: Props) {
       <main className={cn('px-4 py-4', (view === 'sell' || view === 'cart') && 'pb-28 lg:pb-4')}>
         {view === 'collect' && <CollectOnSite api={api} sessionId={current.sessionId} onBack={() => setView('sell')} />}
         {view === 'recent' && <RecentSales api={api} sessionId={current.sessionId} state={state} onBack={() => setView('sell')} />}
-        {view === 'close' && <CloseShift api={api} sessionId={current.sessionId} pendingQueue={queue.pending} canViewTotals={perms.viewTotals} onBack={() => setView('sell')} onClosed={leave} />}
+        {view === 'float' && <FixFloat api={api} sessionId={current.sessionId} onBack={() => setView('sell')} />}
+        {view === 'close' && <CloseShift api={api} sessionId={current.sessionId} pendingQueue={queue.pending} canViewTotals={perms.viewTotals} onBack={() => setView('sell')} onClosed={leave} onFixFloat={() => setView('float')} />}
         {view === 'done' && sale && catalog && (
           <SaleDone api={api} sale={sale} printer={catalog.register.printer} editionTitle={state.edition.title} operatorName={state.user?.name} canReprint={perms.reprint} onNext={() => setView('sell')} />
         )}
