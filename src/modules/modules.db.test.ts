@@ -2,7 +2,7 @@
 // esistono, e i servizi dei moduli (inviti, pay-link, rinvio in blocco, destinatari dei messaggi).
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { auditLog, editions, ordersV2, products, sessions, ticketsV2 } from '@/server/db/schema';
+import { auditLog, editions, ordersV2, products, sessions, ticketsV2, users } from '@/server/db/schema';
 import { DomainError } from '@/server/domain/errors';
 import { saveModuleSettings, setModuleEnabled } from '@/server/domain/editions/modules';
 import { createOrder, moveSession } from '@/server/domain/orders';
@@ -10,6 +10,7 @@ import { scan } from '@/server/domain/checkin';
 import { buyer, createEdition, ctxWith, key, owner, roleOn, system } from '@/test/fixtures';
 import { closeTestDb, getDb } from '@/test/pg-client';
 import { broadcastAudience } from './broadcast/server';
+import { previewThankYou, sendThankYouBatch, sendThankYouTest } from './broadcast/thank-you';
 import { sendInvites } from './invites/server';
 import { createPaylinkOrder } from './paylink/server';
 import { activityCounts } from './activities/server';
@@ -159,6 +160,55 @@ describe.skipIf(!enabled)('moduli', () => {
       expect(await errorCode(broadcastAudience(owner, { editionId: f.edition.id }))).toBe('FORBIDDEN');
       expect(await errorCode(broadcastAudience(system, { editionId: f.edition.id }))).toBe('FORBIDDEN');
       expect(await errorCode(broadcastAudience({ ...staff, grants: [{ role: 'gate', edition: f.slug }] }, { editionId: f.edition.id }))).toBe('FORBIDDEN');
+    });
+
+    it('ringraziamento dopo l’evento: solo a mano, una volta per persona, solo a evento iniziato', async () => {
+      const f = await createEdition();
+      const buy = (email: string) =>
+        createOrder(owner, { editionId: f.edition.id, channel: 'admin', lines: [{ productId: f.ticket.id, quantity: 1, sessionId: f.day2.id }], customer: { ...buyer, email }, idempotencyKey: key(), payNow: 'cash' });
+      await buy('a@example.com');
+      await buy('A@example.com'); // stessa persona, due ordini: una sola email
+      await buy('b@example.com');
+      const input = { editionId: f.edition.id, checkedIn: 'any' as const, pageUrl: 'https://prolocogasperina.it/zuccaland' };
+      const [u] = await getDb().insert(users).values({ name: 'Staff' }).returning();
+      const me = { ...staff, user: { id: u.id, name: 'Staff', email: 'staff@example.com' } };
+
+      const p = await previewThankYou(me, input);
+      expect(p).toMatchObject({ recipients: 2, alreadySent: 0, ready: false });
+      expect(p.html).toContain('https://prolocogasperina.it/zuccaland#recensione');
+      expect(sent).toHaveLength(0); // l'anteprima non invia nulla
+      expect(await errorMessage(sendThankYouBatch(me, input))).toMatch(/in corso o concluso/);
+      expect(await errorCode(sendThankYouBatch(owner, input))).toBe('FORBIDDEN');
+
+      await sendThankYouTest(me, input);
+      expect(sent.map((e) => e.to)).toEqual(['staff@example.com']);
+      expect(sent[0].subject).toMatch(/^\[Prova\]/);
+
+      await getDb().update(editions).set({ status: 'concluded' }).where(eq(editions.id, f.edition.id));
+      expect(await errorCode(sendThankYouBatch(me, { ...input, expectedRecipients: 5 }))).toBe('CONFLICT');
+      expect(await sendThankYouBatch(me, { ...input, expectedRecipients: 2 })).toEqual({ sent: 2, failed: 0, remaining: 0 });
+      expect(sent.slice(1).map((e) => e.to.toLowerCase()).sort()).toEqual(['a@example.com', 'b@example.com']);
+      expect(sent[1].text).toContain('#ricordi');
+
+      // Un secondo clic non rimanda nulla; un nuovo ordine riceve solo la sua.
+      expect(await previewThankYou(me, input)).toMatchObject({ recipients: 0, alreadySent: 2 });
+      // Sul Preview (database vero, email dirottate) è solo una prova: nessun ordine risulta ringraziato.
+      await getDb().update(editions).set({ status: 'on_sale' }).where(eq(editions.id, f.edition.id));
+      await buy('d@example.com');
+      await getDb().update(editions).set({ status: 'concluded' }).where(eq(editions.id, f.edition.id));
+      vi.stubEnv('EMAIL_REDIRECT_TO', 'prova@example.com');
+      expect(await sendThankYouBatch(me, input)).toEqual({ sent: 1, failed: 0, remaining: 0, rehearsal: true });
+      vi.unstubAllEnvs();
+      expect(await previewThankYou(me, input)).toMatchObject({ recipients: 1, alreadySent: 2 });
+      expect(await sendThankYouBatch(me, input)).toEqual({ sent: 1, failed: 0, remaining: 0 });
+      await getDb().update(editions).set({ status: 'on_sale' }).where(eq(editions.id, f.edition.id));
+      await buy('c@example.com');
+      await getDb().update(editions).set({ status: 'live' }).where(eq(editions.id, f.edition.id));
+      expect(await sendThankYouBatch(me, input)).toEqual({ sent: 1, failed: 0, remaining: 0 });
+      expect(sent.at(-1)?.to).toBe('c@example.com');
+
+      await getDb().update(editions).set({ status: 'archived' }).where(eq(editions.id, f.edition.id));
+      expect(await errorCode(sendThankYouBatch(me, input))).toBe('EDITION_ARCHIVED');
     });
   });
 

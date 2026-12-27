@@ -15,7 +15,7 @@ export const AudienceInput = z.object({
   checkedIn: z.enum(['any', 'in', 'out']).default('any'),
 });
 
-export type AudienceRow = { orderCode: string; name: string | null; email: string; phone: string | null };
+export type AudienceRow = { orderId: string; orderCode: string; name: string | null; email: string; phone: string | null };
 
 /**
  * Destinatari di un messaggio WhatsApp o email: clienti con un ordine pagato, filtrati per data e per
@@ -40,7 +40,7 @@ export async function broadcastAudience(ctx: Ctx, input: z.input<typeof Audience
     .where(and(eq(orderLines.orderId, ordersV2.id), eq(orderLines.sessionId, data.sessionId ?? ordersV2.sessionId)));
 
   return db
-    .selectDistinct({ orderCode: ordersV2.code, name: customers.name, email: customers.email, phone: customers.phone })
+    .selectDistinct({ orderId: ordersV2.id, orderCode: ordersV2.code, name: customers.name, email: customers.email, phone: customers.phone })
     .from(ordersV2)
     .innerJoin(customers, eq(customers.id, ordersV2.customerId))
     .where(

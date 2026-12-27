@@ -27,4 +27,11 @@ describe('modelli email', () => {
       expect(email.html).not.toContain('{{');
     }
   });
+  it('il ringraziamento ha i pulsanti delle foto e della recensione', () => {
+    const email = renderLayoutEmail('thank_you', TEMPLATE_DEFAULTS.thank_you, { 'galleria.link': 'https://x.it/z#ricordi', 'recensione.link': 'https://x.it/z#recensione' });
+    expect(email.html).toContain('href="https://x.it/z#ricordi"');
+    expect(email.html).toContain('Lascia una recensione');
+    expect(email.text).toContain('Lascia una recensione: https://x.it/z#recensione');
+    expect(renderLayoutEmail('thank_you', TEMPLATE_DEFAULTS.thank_you, {}).html).not.toContain('<a href');
+  });
 });
