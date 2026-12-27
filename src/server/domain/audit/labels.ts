@@ -77,6 +77,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'email_template.reset': 'Modello email ripristinato',
   'email_template.test_sent': 'Email di prova inviata',
   'broadcast.whatsapp_sent': 'Messaggio WhatsApp inviato a un gruppo',
+  'broadcast.thank_you_sent': 'Email di ringraziamento dopo l’evento inviata',
   'payments.test_started': 'Pagamento di prova avviato',
   'refund.iban_exported': 'IBAN dei rimborsi esportati',
   'payment.recorded': 'Pagamento registrato',

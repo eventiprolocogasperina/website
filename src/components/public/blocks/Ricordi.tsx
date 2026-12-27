@@ -34,6 +34,14 @@ export function Ricordi({ props, data }: { props: BlockProps<'Ricordi'>; data: B
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  // Il pulsante "Lascia una recensione" dell'email di ringraziamento porta qui con #recensione.
+  useEffect(() => {
+    if (!props.reviewSource) return;
+    const open = () => window.location.hash === '#recensione' && setReviewing(true);
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, [props.reviewSource]);
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
