@@ -157,10 +157,10 @@
       "breakpoints": true
     },
     {
-      "idx": 22,
+      "idx": 23,
       "version": "7",
-      "when": 1798396155426,
-      "tag": "0022_ricevute_contributi",
+      "when": 1798396755085,
+      "tag": "0023_ricevute_contributi",
       "breakpoints": true
     }
   ]
