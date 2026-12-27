@@ -47,6 +47,26 @@ export const SETTINGS_SECTIONS = {
     seo_image: url,
     whatsapp_topics: z.array(SupportTopic).max(10).default([]),
   }),
+  /**
+   * Ricevute dei contributi: intestazione e diciture legali. Si cambiano da qui, senza deploy, quando il
+   * commercialista conferma il testo. Nome, codice fiscale e indirizzo vengono dalla sezione `general`.
+   */
+  receipts: z.object({
+    association_vat_number: text(20),
+    receipt_title: z.string().trim().max(80).default('Ricevuta di contributo'),
+    receipt_legal_text: z
+      .string()
+      .trim()
+      .max(600)
+      .default(
+        'Operazione non soggetta a IVA: regime forfetario delle APS, art. 86 D.Lgs. 117/2017. Esente dall’imposta di bollo ai sensi dell’art. 82, comma 5, D.Lgs. 117/2017. Documento non valido ai fini delle detrazioni fiscali.',
+      ),
+    /**
+     * Riga sull'imposta di bollo, stampata solo sopra la soglia (77,47 €). Vuota: non compare. Per le APS
+     * iscritte al RUNTS non serve: l'esenzione dell'art. 82, comma 5 è già nella dicitura legale.
+     */
+    receipt_stamp_text: text(300),
+  }),
   /** Avviso di rinvio sulla pagina Zuccaland di oggi (rotta /api/zuccaland/alert), finché esiste. */
   legacy_notice: z.object({
     zuccaland_postponed_enabled: z.boolean().default(false),

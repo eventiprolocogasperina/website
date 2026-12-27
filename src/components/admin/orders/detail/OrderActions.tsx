@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Banknote, CalendarClock, CheckCircle2, FileDown, Link2, MoreHorizontal, Send, Undo2, UserPen, XCircle } from 'lucide-react';
+import { Ban, Banknote, CalendarClock, CheckCircle2, FileDown, FileText, Link2, MoreHorizontal, Send, Undo2, UserPen, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { resendTicketsAction } from '@/app/admin/(org)/ordini/actions';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, toast } from '@/components/ui';
@@ -8,13 +8,13 @@ import type { OrderEditionContext } from '@/server/domain/orders/admin-context';
 import type { OrderDetail } from '@/server/domain/orders/admin-detail';
 import { NewOrderSheet } from '../NewOrderSheet';
 import { ConfirmDraftDialog } from './ConfirmDraftDialog';
-import { BlacklistDialog, CancelDialog, EditCustomerDialog, MarkPaidDialog, MoveSessionDialog, PaylinkDialog } from './OrderDialogs';
+import { BlacklistDialog, CancelDialog, EditCustomerDialog, MarkPaidDialog, MoveSessionDialog, PaylinkDialog, ReceiptDialog } from './OrderDialogs';
 import { RefundDialog } from './RefundDialog';
 
 // Azioni dell'ordine (§10.5): "Reinvia biglietti" in evidenza, il resto nel menu ⋯ con le azioni
 // dei moduli (punto di estensione orderActions). Ogni voce compare solo con il permesso.
 
-type Open = 'customer' | 'refund' | 'cancel' | 'blacklist' | 'paid' | 'move-session' | 'paylink' | 'confirm' | null;
+type Open = 'customer' | 'refund' | 'cancel' | 'blacklist' | 'paid' | 'move-session' | 'paylink' | 'confirm' | 'receipt' | null;
 
 /** Azioni di modulo con una finestra qui sotto: la chiave è quella dichiarata dal modulo in orderActions. */
 const MODULE_ACTION_ICONS: Record<string, typeof Send> = { 'move-session': CalendarClock, paylink: Link2 };
@@ -82,6 +82,11 @@ export function OrderActions({ d, paylinkProducts, draftContext }: { d: OrderDet
           <DropdownMenuItem icon={FileDown} disabled>
             Scarica PDF (con il checkout nuovo)
           </DropdownMenuItem>
+          {d.order.hasReceipt && (
+            <DropdownMenuItem icon={FileText} onSelect={() => setOpen('receipt')}>
+              Ricevuta del contributo
+            </DropdownMenuItem>
+          )}
           {modules.length > 0 && (
             <>
               <DropdownMenuSeparator />
@@ -93,7 +98,7 @@ export function OrderActions({ d, paylinkProducts, draftContext }: { d: OrderDet
               ))}
             </>
           )}
-          {core.length === 0 && modules.length === 0 && (
+          {core.length === 0 && modules.length === 0 && !d.order.hasReceipt && (
             <DropdownMenuLabel className="font-normal text-muted">{d.edition.readOnly ? 'Edizione archiviata: solo lettura' : 'Nessuna azione disponibile'}</DropdownMenuLabel>
           )}
         </DropdownMenuContent>
@@ -105,6 +110,7 @@ export function OrderActions({ d, paylinkProducts, draftContext }: { d: OrderDet
       {open === 'paid' && <MarkPaidDialog d={d} onClose={close} />}
       {open === 'move-session' && <MoveSessionDialog d={d} onClose={close} />}
       {open === 'confirm' && <ConfirmDraftDialog d={d} canCash={d.can.markPaid} onClose={close} />}
+      {open === 'receipt' && <ReceiptDialog d={d} onClose={close} />}
       {open === 'paylink' && <PaylinkDialog d={d} products={paylinkProducts} onClose={close} />}
     </>
   );

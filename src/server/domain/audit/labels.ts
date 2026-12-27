@@ -57,6 +57,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'order.cancelled': 'Ordine annullato',
   'order.expired': 'Ordine scaduto',
   'order.tickets_resent': 'Biglietti rimandati',
+  'order.receipt_sent': 'Ricevuta inviata per email',
+  'order.receipt_recipient_set': 'Destinatario della ricevuta inserito',
   'order.session_moved': 'Ordine spostato su un’altra data',
   'order.note_added': 'Nota interna aggiunta',
   'order.blacklisted': 'Ordine messo in blacklist',

@@ -291,6 +291,7 @@ sequenceDiagram
     <li>Nexi chiama <code>/api/pagamenti/nexi/notifica</code> e rimanda il browser a <code>/api/pagamenti/nexi/esito</code>. Entrambi passano da <code>processResult</code> → <code>recordPayment</code>, che registra un solo pagamento per riferimento Nexi.</li>
     <li>Se l'importo pagato non corrisponde al totale, l'ordine <b>non</b> diventa pagato e parte un allarme. Se il pagamento arriva dopo la scadenza, l'ordine torna pagato solo se i posti ci sono ancora; altrimenti va rimborsato.</li>
     <li>All'evento <code>order.paid</code> parte l'email con il PDF. Il cliente vede la conferma (QR, PDF, calendario .ics) e il link a <code>/i-miei-biglietti/[token]</code>.</li>
+    <li>Sempre a <code>order.paid</code> l'ordine riceve il <b>numero di ricevuta</b> (progressivo per anno, tabella <code>receipts</code>), se è pagato con un importo in denaro. Il PDF della ricevuta non parte da solo: dopo aver inserito il destinatario si scarica o si chiede per email da <code>/i-miei-biglietti/[token]</code>.</li>
   </ol>
   <div class="diagram"><pre class="mermaid">
 flowchart TD
@@ -369,7 +370,8 @@ flowchart LR
     <div class="box"><h3>Cassa vecchia <code>/cashier</code> <span class="badge b-old">In uso oggi</span></h3><ul><li>Accesso con il codice evento (finché <code>legacy_event_code</code> non è <code>false</code>) o con un telefono abbinato.</li><li>Vendite e stati dei piatti, stream in tempo reale.</li></ul></div>
     <div class="box"><h3>Cassa nuova <code>/cassa</code> <span class="badge b-new">Pronto</span></h3><ul><li>Solo telefoni abbinati, ognuno legato a una cassa e con i suoi permessi.</li><li><b>Turno</b>: apertura con il fondo cassa; due telefoni sulla stessa cassa condividono il turno. Il fondo si corregge: a turno aperto dal telefono (menu › Correggi il fondo cassa), dopo la Z solo da un responsabile in admin (Cassa › Turni) con il motivo, spostando atteso e differenza; tutto nel registro attività.</li><li><b>Vendita</b>: un ordine "cassa" pagato subito; prezzi e scorte decisi dal server. Sull'ultima porzione, con due telefoni, uno vende e l'altro riceve "esaurito".</li><li><b>Offline</b>: le vendite fatte senza rete si accettano sempre e si segnalano in admin.</li><li><b>Annullo</b>: chiede il PIN di un responsabile, salvo permesso.</li><li><b>Chiusura Z</b>: conteggio per taglio, atteso contro contato, differenza con nota sopra 1 €, numero Z progressivo.</li><li><b>Reparti</b> (modulo): le righe vanno allo schermo di preparazione, con lo schermo "Pronti" opzionale.</li></ul></div>
   </div>
-  <p>La cassa registra <b>contributi</b>, non vendite con scontrino fiscale: nessuna IVA.</p>
+  <p>La cassa registra <b>contributi</b>, non vendite con scontrino fiscale: nessuna IVA (APS iscritta al RUNTS, regime forfetario dell'art. 86 CTS).</p>
+  <p><b>Ricevute dei contributi.</b> Ogni ordine pagato con un importo in denaro (cassa, online, pay-link, admin) riceve un numero di ricevuta al pagamento. Prima di creare il PDF si inseriscono o confermano i dati del destinatario (persona: nome, cognome, codice fiscale, email; ente: denominazione, codice fiscale o partita IVA, sede facoltativa, email), salvati solo sulla ricevuta. L'invio è facoltativo: dopo un contributo la cassa mostra "Ricevuta" (il cliente detta i dati); in "I miei biglietti" il cliente intesta, scarica o si fa mandare la ricevuta; in admin il dettaglio ordine ha "Ricevuta del contributo" (salva e scarica, salva e invia). Intestazione e dicitura legale si cambiano da Sistema › Impostazioni › Ricevute. La stampa userà gli stessi dati quando collegheremo la stampante.</p>
 </section>
 
 <section id="rimborsi">
@@ -411,7 +413,7 @@ flowchart LR
   <p>Il sistema nuovo pubblica <b>eventi di dominio</b> dopo ogni operazione confermata; dei gestori reagiscono senza bloccare l'operazione se falliscono.</p>
   <div class="table-wrap"><table>
     <tr><th>Evento</th><th>Cosa succede</th></tr>
-    <tr><td><code>order.paid</code></td><td>Email con i biglietti al cliente, avviso Telegram (solo codice e importi)</td></tr>
+    <tr><td><code>order.paid</code></td><td>Email con i biglietti al cliente, numero della ricevuta del contributo, avviso Telegram (solo codice e importi)</td></tr>
     <tr><td><code>order.tickets_resent</code></td><td>Nuovo invio dell'email con il PDF</td></tr>
     <tr><td><code>payment.failed</code>, <code>payment.amount_mismatch</code></td><td>Allarme Telegram al direttivo</td></tr>
     <tr><td><code>refund.requested</code></td><td>Avviso Telegram: c'è un rimborso da guardare</td></tr>

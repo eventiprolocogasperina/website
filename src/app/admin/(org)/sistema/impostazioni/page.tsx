@@ -9,10 +9,10 @@ export const metadata = { title: 'Impostazioni' };
 export default async function SettingsPage() {
   const denied = await pageDenied('settings.manage');
   if (denied) return denied;
-  const [general, legacyNotice] = await Promise.all([getSettings('general'), getSettings('legacy_notice')]);
+  const [general, receipts, legacyNotice] = await Promise.all([getSettings('general'), getSettings('receipts'), getSettings('legacy_notice')]);
   return (
     <AdminPage>
-      <GeneralSettingsClient initial={{ general, legacy_notice: legacyNotice }} />
+      <GeneralSettingsClient initial={{ general, receipts, legacy_notice: legacyNotice }} />
     </AdminPage>
   );
 }

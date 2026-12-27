@@ -1,9 +1,12 @@
 'use client';
 
+import { FileText, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Field, Input, Select, Textarea } from '@/components/ui';
 import { formatMoney } from '@/lib/money';
-import { changeDateAction, requestRefundAction } from './actions';
+import { RecipientFields, recipientFormState } from '@/components/receipts/RecipientFields';
+import { recipientDisplayName, type ReceiptRecipient } from '@/lib/receipts/receipt';
+import { changeDateAction, issueReceiptAction, requestRefundAction } from './actions';
 
 /** Cambio data dal cliente (se il modulo Rinvio lo consente). */
 export function ChangeDate({ token, options }: { token: string; options: Array<{ id: string; label: string }> }) {
@@ -72,5 +75,75 @@ export function RefundRequest({ token, code, amountCents }: { token: string; cod
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Ricevuta del contributo: prima i dati del destinatario (precompilati con quelli dell'ordine), poi
+ * il PDF da scaricare o da ricevere per email. I dati si possono correggere.
+ */
+export function ReceiptPanel({ token, number, saved, draft, pillClassName }: { token: string; number: string; saved: ReceiptRecipient | null; draft: ReceiptRecipient; pillClassName: string }) {
+  const [editing, setEditing] = useState(!saved);
+  const [recipient, setRecipient] = useState(saved ?? draft);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const { errors, valid } = recipientFormState(recipient, tried);
+  const pdfUrl = `/i-miei-biglietti/${token}/ricevuta.pdf`;
+
+  async function save(send: boolean) {
+    setTried(true);
+    if (!valid) return;
+    setBusy(true);
+    const res = await issueReceiptAction(token, recipient, send);
+    setBusy(false);
+    if (!res.ok) return setMsg({ ok: false, text: res.error });
+    setEditing(false);
+    setMsg(send ? { ok: true, text: `Ricevuta n. ${number} inviata a ${recipient.email}.` } : null);
+  }
+
+  if (editing)
+    return (
+      <div className="flex flex-col gap-4">
+        <RecipientFields value={recipient} onChange={setRecipient} errors={errors} />
+        {msg && !msg.ok && (
+          <p role="alert" className="text-body text-danger">
+            {msg.text}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => save(false)} loading={busy}>
+            Salva i dati
+          </Button>
+          {saved && (
+            <Button variant="secondary" onClick={() => setEditing(false)}>
+              Annulla
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-pub-base text-fg">
+        Intestata a <strong>{recipientDisplayName(recipient)}</strong> · {recipient.taxCode}
+        <button type="button" className="ml-2 text-pub-sm font-bold text-primary underline-offset-4 hover:underline" onClick={() => setEditing(true)}>
+          Modifica
+        </button>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <a href={pdfUrl} className={pillClassName}>
+          <FileText size={18} aria-hidden /> Scarica la ricevuta
+        </a>
+        <button type="button" className={pillClassName} onClick={() => save(true)} disabled={busy || msg?.ok}>
+          <Mail size={18} aria-hidden /> {busy ? 'Invio…' : 'Inviamela per email'}
+        </button>
+      </div>
+      {msg && (
+        <p role={msg.ok ? 'status' : 'alert'} className={`text-pub-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>
+          {msg.text}
+        </p>
+      )}
+    </div>
   );
 }

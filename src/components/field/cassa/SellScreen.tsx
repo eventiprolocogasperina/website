@@ -156,7 +156,7 @@ export function SellScreen({ api, state, cached, reloadState, logout }: Props) {
         {view === 'float' && <FixFloat api={api} sessionId={current.sessionId} onBack={() => setView('sell')} />}
         {view === 'close' && <CloseShift api={api} sessionId={current.sessionId} pendingQueue={queue.pending} canViewTotals={perms.viewTotals} onBack={() => setView('sell')} onClosed={leave} onFixFloat={() => setView('float')} />}
         {view === 'done' && sale && catalog && (
-          <SaleDone sale={sale} printer={catalog.register.printer} editionTitle={state.edition.title} operatorName={state.user?.name} canReprint={perms.reprint} onNext={() => setView('sell')} />
+          <SaleDone api={api} sale={sale} printer={catalog.register.printer} editionTitle={state.edition.title} operatorName={state.user?.name} canReprint={perms.reprint} onNext={() => setView('sell')} />
         )}
         {view === 'other' && catalog?.openPrice && <OpenAmount maxCents={catalog.openPrice.maxCents} onBack={() => setView('sell')} onAdd={addOpen} />}
         {view === 'pay' && <Payment totalCents={total} busy={busy} error={payError} allowComplimentary={perms.complimentary} onBack={() => setView('sell')} onConfirm={pay} />}

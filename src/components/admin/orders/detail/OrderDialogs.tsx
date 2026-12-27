@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { cancelOrderAction, markPaidAction, moveSessionAction, paylinkFromOrderAction, setBlacklistAction, updateOrderCustomerAction } from '@/app/admin/(org)/ordini/actions';
+import { useEffect, useState, type ReactNode } from 'react';
+import { cancelOrderAction, getReceiptAction, issueReceiptAction, markPaidAction, moveSessionAction, paylinkFromOrderAction, setBlacklistAction, updateOrderCustomerAction } from '@/app/admin/(org)/ordini/actions';
 import { Button, Dialog, DialogContent, Field, Input, Select, Textarea, toast } from '@/components/ui';
 import type { ActionResult } from '@/server/admin/run-action';
+import { RecipientFields, recipientFormState } from '@/components/receipts/RecipientFields';
+import { emptyRecipient, type ReceiptRecipient } from '@/lib/receipts/receipt';
 import { formatMoney } from '@/lib/money';
 import type { OrderDetail } from '@/server/domain/orders/admin-detail';
 
@@ -216,5 +218,64 @@ export function PaylinkDialog({ d, products, onClose }: Props & { products: Arra
         </Field>
       ))}
     </ActionDialog>
+  );
+}
+
+/**
+ * Ricevuta del contributo: prima si inseriscono o si confermano i dati del destinatario (precompilati
+ * con il cliente dell'ordine), poi si scarica il PDF o lo si invia alla sua email.
+ */
+export function ReceiptDialog({ d, onClose }: Props) {
+  const [recipient, setRecipient] = useState<ReceiptRecipient | null>(null);
+  const [number, setNumber] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState<'download' | 'send' | null>(null);
+
+  useEffect(() => {
+    getReceiptAction(d.order.id).then((res) => {
+      if (!res.ok || !res.data) return setLoadError(res.ok ? 'Ricevuta non disponibile.' : res.error);
+      setNumber(res.data.number);
+      setRecipient(res.data.recipient ?? res.data.draft);
+    });
+  }, [d.order.id]);
+
+  const { errors, valid } = recipientFormState(recipient ?? emptyRecipient(), tried);
+
+  async function run(send: boolean) {
+    setTried(true);
+    if (!recipient || !valid) return;
+    setBusy(send ? 'send' : 'download');
+    const res = await issueReceiptAction(d.order.id, recipient, send);
+    setBusy(null);
+    if (!res.ok) return toast.error(res.error);
+    if (send) {
+      toast.success(`Ricevuta n. ${res.data?.number ?? ''} inviata a ${res.data?.to ?? recipient.email}`);
+      onClose();
+    } else window.open(`/api/admin/orders/${d.order.id}/ricevuta`, '_blank', 'noopener');
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title={number ? `Ricevuta n. ${number}` : 'Ricevuta'}
+        description="Inserisci o conferma il destinatario prima di creare il PDF. I dati restano solo sulla ricevuta."
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose}>Annulla</Button>
+            <Button variant="secondary" loading={busy === 'download'} disabled={!recipient || !!busy || !d.can.sendReceipt} onClick={() => run(false)}>Salva e scarica</Button>
+            <Button loading={busy === 'send'} disabled={!recipient || !!busy || !d.can.sendReceipt} onClick={() => run(true)}>Salva e invia</Button>
+          </>
+        }
+      >
+        {loadError ? (
+          <p role="alert" className="text-body text-danger">{loadError}</p>
+        ) : recipient ? (
+          <RecipientFields value={recipient} onChange={setRecipient} errors={errors} />
+        ) : (
+          <p className="text-body text-muted">Carico la ricevuta…</p>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
