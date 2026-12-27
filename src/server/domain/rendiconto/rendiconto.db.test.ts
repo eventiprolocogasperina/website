@@ -2,7 +2,7 @@
 // il calcolo somma tutti gli incassi e i costi dell'anno, anche quelli degli altri test.
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
-import { BANK, CASH } from '@/lib/modello-d';
+import { BANK, CASH, lineDetails } from '@/lib/modello-d';
 import { payments } from '@/server/db/schema';
 import { createCost } from '@/server/domain/costs';
 import { DomainError } from '@/server/domain/errors';
@@ -56,6 +56,13 @@ describe.skipIf(!enabled)('rendiconto per cassa', () => {
     expect(r.unpaidCosts).toBe(1);
     expect(r.quadrature.differenceCents).toBe(0);
     expect((await listYears(owner)).map((y) => y.year)).toContain(2031);
+
+    // Dettaglio di ogni riga (versione con note): le voci sommano all'importo della riga.
+    const details = lineDetails(r.values, r.sources);
+    for (const d of details.filter((x) => x.key !== CASH && x.key !== BANK)) expect(d.differenceCents).toBe(0);
+    expect(details.find((d) => d.key === 'B.U3')?.items).toEqual([expect.objectContaining({ label: 'Gazebo', cents: 700, date: '2031-06-02' })]);
+    expect(details.find((d) => d.key === 'A.E1')?.items).toEqual([expect.objectContaining({ label: 'Quote soci', entryId: expect.any(String) })]);
+    expect(details.find((d) => d.key === 'B.E3')?.items).toEqual([expect.objectContaining({ cents: 2_000, label: expect.stringContaining('Nexi') })]);
 
     await setEditionSection(owner, f.edition.id, 'C_OCC');
     const c = await getRendiconto(owner, 2031);
