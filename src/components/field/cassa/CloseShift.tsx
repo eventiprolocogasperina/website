@@ -11,13 +11,13 @@ import { BigButton } from './Keypad';
 
 /** expectedCashCents e differenceCents null: chiusura alla cieca (senza pos.view_totals). */
 type Closed = { zReportNumber: number; expectedCashCents: number | null; countedCashCents: number; differenceCents: number | null };
-type Props = { api: ApiFn; sessionId: string; pendingQueue: number; canViewTotals: boolean; onBack: () => void; onClosed: () => void };
+type Props = { api: ApiFn; sessionId: string; pendingQueue: number; canViewTotals: boolean; onBack: () => void; onClosed: () => void; onFixFloat?: () => void };
 
 /**
  * Chiusura del turno (§12.1 punto 8): conteggio per taglio, atteso contro contato, nota se la
  * differenza supera 1 €, chiusura Z numerata in PDF.
  */
-export function CloseShift({ api, sessionId, pendingQueue, canViewTotals, onBack, onClosed }: Props) {
+export function CloseShift({ api, sessionId, pendingQueue, canViewTotals, onBack, onClosed, onFixFloat }: Props) {
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [loadError, setLoadError] = useState('');
   const [counts, setCounts] = useState<DenominationCounts>({});
@@ -113,6 +113,11 @@ export function CloseShift({ api, sessionId, pendingQueue, canViewTotals, onBack
         {info.totals && ` · ${info.totals.sales} vendite · contributi ${formatMoney(info.totals.netCents)}`}
         {info.totals && info.totals.complimentaryCents > 0 && ` · omaggi ${formatMoney(info.totals.complimentaryCents)}`}
       </p>
+      {onFixFloat && (
+        <button type="button" onClick={onFixFloat} className="-mt-3 mb-4 min-h-11 text-label text-primary underline">
+          Il fondo è sbagliato? Correggilo prima di chiudere
+        </button>
+      )}
       <h3 className="mb-2 text-section font-semibold">Conta i contanti nel cassetto</h3>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {DENOMINATIONS_CENTS.map((d) => (
