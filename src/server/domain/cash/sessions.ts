@@ -52,6 +52,63 @@ export async function openSession(ctx: Ctx, input: z.input<typeof OpenSessionInp
   });
 }
 
+export const CorrectOpeningFloatInput = z.object({
+  sessionId: z.uuid(),
+  openingFloatCents: z.number().int().min(0, 'Il fondo cassa non può essere negativo.').max(1_000_000),
+  reason: z.string().trim().max(500).nullish(),
+});
+
+export type CorrectOpeningFloatResult = { fromCents: number; toCents: number; expectedCashCents: number | null; differenceCents: number | null };
+
+/**
+ * Corregge il fondo cassa dichiarato all'apertura. A turno aperto basta chi apre e chiude il turno
+ * (anche dal telefono della cassa). A turno chiuso serve un responsabile (pos.void) dall'admin, con il
+ * motivo: atteso e differenza della Z si spostano dello stesso importo, il contato e il numero Z no.
+ * Il prima e il dopo restano nel registro attività.
+ */
+export async function correctOpeningFloat(ctx: Ctx, input: z.input<typeof CorrectOpeningFloatInput>): Promise<CorrectOpeningFloatResult> {
+  const data = CorrectOpeningFloatInput.parse(input);
+  const reason = data.reason || null;
+  return withTransaction(async (tx) => {
+    const [session] = await tx.select().from(cashSessions).where(eq(cashSessions.id, data.sessionId)).for('update');
+    if (!session) throw new DomainError('NOT_FOUND');
+    const edition = await lockEdition(tx, session.editionId);
+    if (ctx.device && ctx.device.edition !== edition.slug) throw new DomainError('FORBIDDEN');
+    if (edition.status === 'archived') throw new DomainError('EDITION_ARCHIVED');
+    const closed = !!session.closedAt;
+    if (closed) {
+      // Dopo la Z la correzione la fa un responsabile dall'admin, mai il telefono della cassa.
+      if (ctx.device) throw new DomainError('FORBIDDEN', { message: 'Il turno è chiuso: il fondo lo corregge un responsabile dall’admin.' });
+      assertCanOn(ctx, 'pos.void', edition.slug);
+      if (!reason || reason.length < 3) throw new DomainError('VALIDATION', { message: 'Scrivi il motivo della correzione.' });
+    } else {
+      assertCanOn(ctx, 'pos.open_close_session', edition.slug);
+      assertDeviceRegister(ctx, session.registerId);
+    }
+    const from = session.openingFloatCents;
+    if (from === data.openingFloatCents) throw new DomainError('CONFLICT', { message: 'Il fondo cassa è già questo.' });
+    const delta = data.openingFloatCents - from;
+    const expectedCashCents = session.expectedCashCents === null ? null : session.expectedCashCents + delta;
+    const differenceCents = session.countedCashCents === null || expectedCashCents === null ? null : session.countedCashCents - expectedCashCents;
+    await tx
+      .update(cashSessions)
+      .set({ openingFloatCents: data.openingFloatCents, ...(closed ? { expectedCashCents, differenceCents } : {}), updatedAt: new Date() })
+      .where(eq(cashSessions.id, session.id));
+    const [register] = await tx.select({ name: cashRegisters.name }).from(cashRegisters).where(eq(cashRegisters.id, session.registerId));
+    await audit(tx, ctx, 'cash.session_float_corrected', {
+      entityType: 'cash_session',
+      entityId: session.id,
+      edition: edition.slug,
+      before: closed ? { openingFloatCents: from, expectedCashCents: session.expectedCashCents, differenceCents: session.differenceCents } : { openingFloatCents: from },
+      after: closed
+        ? { register: register?.name, openingFloatCents: data.openingFloatCents, expectedCashCents, differenceCents, zReportNumber: session.zReportNumber }
+        : { register: register?.name, openingFloatCents: data.openingFloatCents },
+      reason,
+    });
+    return { fromCents: from, toCents: data.openingFloatCents, expectedCashCents: closed ? expectedCashCents : null, differenceCents: closed ? differenceCents : null };
+  });
+}
+
 export type SessionSummary = {
   session: CashSessionRow;
   registerName: string;

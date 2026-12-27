@@ -19,6 +19,8 @@ export const VARIABLES = {
   'rimborso.importo': { label: 'Importo del rimborso', example: '10,00 €' },
   'rimborso.stato': { label: 'Stato del rimborso', example: 'approvato' },
   'avviso.link': { label: 'Link per comprare', example: 'https://prolocogasperina.it/acquista/…' },
+  'galleria.link': { label: 'Link alle foto dell’evento', example: 'https://prolocogasperina.it/zuccaland#ricordi' },
+  'recensione.link': { label: 'Link per lasciare una recensione', example: 'https://prolocogasperina.it/zuccaland#recensione' },
 } as const;
 
 export type VariableKey = keyof typeof VARIABLES;
@@ -34,6 +36,8 @@ export type TemplateDef = {
   variables: VariableKey[];
   /** Pulsante sotto il testo: etichetta e variabile con il link. */
   button?: { label: string; href: VariableKey };
+  /** Secondo pulsante, meno in evidenza (per esempio "Lascia una recensione" accanto alle foto). */
+  button2?: { label: string; href: VariableKey };
   /** Il flusso che la usa esiste già nel sistema nuovo. */
   wired: boolean;
 };
@@ -63,14 +67,17 @@ export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDef> = {
   },
   thank_you: {
     label: 'Ringraziamento',
-    when: 'Dopo l’evento, a chi ha partecipato.',
+    when: 'Dopo l’evento, a chi ha partecipato. Mai in automatico: parte solo quando lo invii da Messaggi dell’edizione.',
     subject: 'Grazie per essere stato a {{edizione.titolo}}!',
     body:
       'Ciao {{cliente.nome}}, grazie per aver partecipato a {{edizione.titolo}}!\n\n' +
-      'Speriamo che ti sia divertito. Se ti va, raccontaci com’è andata: ci aiuta a fare ancora meglio la prossima volta.\n\n' +
+      'Abbiamo pubblicato le foto della giornata: magari ci sei anche tu.\n\n' +
+      'Se ti va, lasciaci una recensione: bastano un minuto e qualche stella, e ci aiuta a fare ancora meglio la prossima volta.\n\n' +
       'Un caro saluto,\nil team della Pro Loco Gasperina',
-    variables: COMMON,
-    wired: false,
+    variables: [...COMMON, 'galleria.link', 'recensione.link'],
+    button: { label: 'Guarda le foto', href: 'galleria.link' },
+    button2: { label: 'Lascia una recensione', href: 'recensione.link' },
+    wired: true,
   },
   paylink: {
     label: 'Link di pagamento',

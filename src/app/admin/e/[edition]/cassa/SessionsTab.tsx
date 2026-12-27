@@ -1,10 +1,12 @@
 'use client';
 
-import { AlertTriangle, CalendarClock, FileText } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FileText, Pencil } from 'lucide-react';
+import { useState } from 'react';
 import { Badge, Card, EmptyState } from '@/components/ui';
 import { needsDifferenceNote } from '@/lib/cash/denominations';
 import { formatMoney } from '@/lib/money';
 import { CorrectSaleCard } from './CorrectSaleCard';
+import { FixFloatDialog } from './FixFloatDialog';
 import type { AdminSession, CashAdminData } from './types';
 
 const when = (iso: string) => new Date(iso).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -31,8 +33,18 @@ function ZLink({ s }: { s: AdminSession }) {
 export function SessionsTab({ data }: { data: CashAdminData }) {
   const sessions = data.sessions ?? [];
   const flagged = data.flagged ?? [];
+  const [fixing, setFixing] = useState<AdminSession | null>(null);
+  // Fondo correggibile da chi ha pos.void (lo stesso permesso delle altre correzioni), mai su un'edizione archiviata.
+  const canFix = data.can.correct && !data.edition.readOnly;
+  const fixButton = (s: AdminSession) =>
+    canFix && (
+      <button type="button" onClick={() => setFixing(s)} className="ml-1 inline-flex min-h-9 items-center gap-0.5 text-label text-primary underline" aria-label={`Correggi il fondo di ${s.registerName}`}>
+        <Pencil size={14} aria-hidden /> Correggi
+      </button>
+    );
   return (
     <div className="flex flex-col gap-4 pt-4">
+      {fixing && <FixFloatDialog edition={data.edition.slug} session={fixing} onClose={() => setFixing(null)} />}
       {data.can.correct && !data.edition.readOnly && <CorrectSaleCard edition={data.edition.slug} />}
       {flagged.length > 0 && (
         <Card title="Vendite da controllare" description="Fatte senza rete oltre la scorta disponibile, oppure arrivate dopo la chiusura del turno. Sono già registrate: verifica con chi era in cassa.">
@@ -72,6 +84,7 @@ export function SessionsTab({ data }: { data: CashAdminData }) {
                 </div>
                 <p className="mt-1 text-label">
                   Fondo {formatMoney(s.openingFloatCents)}
+                  {fixButton(s)}
                   {s.netCents !== null && ` · contributi ${formatMoney(s.netCents)}`}
                   {s.differenceCents !== null && ` · differenza ${formatMoney(s.differenceCents)}`}
                 </p>
@@ -103,7 +116,10 @@ export function SessionsTab({ data }: { data: CashAdminData }) {
                       <span className="block text-label text-muted">{s.openedByName ?? '—'}</span>
                     </td>
                     <td className="px-3 py-2">{s.closedAt ? when(s.closedAt) : <SessionBadges s={s} />}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(s.openingFloatCents)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
+                      {formatMoney(s.openingFloatCents)}
+                      {fixButton(s)}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums">{s.netCents !== null ? formatMoney(s.netCents) : '—'}</td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       {s.differenceCents !== null ? (

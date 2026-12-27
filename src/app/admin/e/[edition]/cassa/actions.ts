@@ -5,6 +5,7 @@ import { DomainError } from '@/server/domain/errors';
 import { listDevices, revokeDevice } from '@/server/domain/devices';
 import { resetOrderNumbering, saveRegister, setRegisterActive, type RegisterInput } from '@/server/domain/cash/registers';
 import { changeSaleMethod, findSalesByNumber, type CorrectableMethod } from '@/server/domain/cash/correct';
+import { correctOpeningFloat } from '@/server/domain/cash/sessions';
 
 // Azioni della pagina Cassa dell'admin (prompt 14). I permessi li controllano i servizi.
 
@@ -39,4 +40,8 @@ export async function findSalesByNumberAction(edition: string, number: number) {
 
 export async function changeSaleMethodAction(edition: string, orderId: string, method: CorrectableMethod, reason: string) {
   return runAction(paths(edition), (ctx) => changeSaleMethod(ctx, { orderId, method, reason }));
+}
+
+export async function correctOpeningFloatAction(edition: string, sessionId: string, openingFloatCents: number, reason: string) {
+  return runAction(paths(edition), (ctx) => correctOpeningFloat(ctx, { sessionId, openingFloatCents, reason }));
 }

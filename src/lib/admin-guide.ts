@@ -22,6 +22,7 @@ export const GUIDE: GuideSection[] = [
       'Edizioni → Nuova edizione: scegli il format e “Parti dall’edizione precedente”. Si copiano pagina, grafica, moduli, regolamento, biglietti e prezzi, attività, casse e notifiche; le date si spostano di un anno, stesso giorno della settimana.',
       'Non si copiano ordini, venduti, ingressi né codici sconto.',
       'Ogni passo della procedura ha “Salta per ora”: la panoramica dell’edizione mostra “Da completare” con quello che manca, in ordine.',
+      'Solo cassa: per una serata o una sagra basta la cassa. Nuova edizione → “Solo cassa”: circuito (format, facoltativo), giorno, luogo e “Copia casse e prodotti da” un evento precedente. Niente pagina, biglietti online né regolamento; non compare sul sito. Dalla bozza “Apri la cassa” la mette in corso; turni, Z, scorte, rendiconto e chiusura come sempre. Se serve, Impostazioni → “Trasforma in edizione completa”.',
     ],
   },
   {
