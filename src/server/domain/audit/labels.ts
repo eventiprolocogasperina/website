@@ -97,6 +97,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'cash.numbering_reset': 'Numerazione della cassa ripartita',
   'cash.session_opened': 'Turno di cassa aperto',
   'cash.session_closed': 'Turno di cassa chiuso (chiusura Z)',
+  'cash.session_float_corrected': 'Fondo cassa corretto',
   'cash.sale_voided': 'Contributo annullato in cassa',
   'cash.sale_method_changed': 'Metodo di un contributo corretto',
   'cash.prep_status': 'Comanda spostata nel reparto',
