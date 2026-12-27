@@ -421,6 +421,7 @@ Un ruolo si assegna sull'**associazione** (`edition_id NULL`) o su una **singola
 | `costs.read`, `costs.write` (costi generali: solo a livello di associazione) | ✔ | ✔ | ✔ | — | — | — |
 | `inventory.read` | ✔ | ✔ | ✔ | — | — | — |
 | `inventory.write` | ✔ | ✔ | — | — | — | — |
+| `rendiconto.manage` (rendiconto per cassa, Modello D) | ✔ | ✔ | — | — | — | — |
 
 ¹ Limitati alle edizioni assegnate. ² Fino a una soglia configurabile; sopra la soglia serve `admin`.
 
@@ -510,6 +511,7 @@ L'admin ha **due livelli**, come Shopify (negozio) e Pretix (organizzatore ed ev
 | | `/admin/sconti` | codici sconto globali | `catalog.edit` |
 | **Clienti** | `/admin/clienti`, `/admin/clienti/[id]` | anagrafica, storico ordini, consensi | `customers.read` |
 | **Associazione** | `/admin/soci` | soci, quote, esportazione libro soci | `members.manage` |
+| | `/admin/rendiconto`, `/admin/rendiconto/[anno]` | rendiconto per cassa (Modello D) per anno: voci calcolate e correggibili, eventi per sezione, prima nota, saldi e quadratura, approvazione, PDF ed Excel, importazione da Excel | `rendiconto.manage` |
 | **Sito** | `/admin/sito/notizie` | notizie | `content.edit` |
 | | `/admin/sito/galleria` | galleria generale | |
 | | `/admin/sito/pagine` | Chi siamo, Scopri Gasperina, Contatti, Privacy (a blocchi) | |
@@ -972,6 +974,7 @@ Queste regole non si violano mai, nemmeno temporaneamente:
 | 2026-11-09 | Mappa logica del sistema in `docs/mappa-logica.html`, da aggiornare a ogni PR che cambia un flusso. Versione semplice in admin, Sistema › Mappa del sistema (`settings.manage`): semaforo per nodo dai controlli di `/stato`, dagli allarmi in `alert_throttle` (7 giorni), dalle email e dai pagamenti falliti (24 ore) e dai rimborsi fermi; solo conteggi e testi fissi dei log (§18.11) | Niccolo / Claude |
 | 2026-11-10 | Eliminazione di edizioni e format da Impostazioni (owner/admin, `editions.archive`), con conferma scrivendo il nome. Un'edizione si elimina solo senza ordini, turni o vendite di cassa, ingressi, costi, movimenti di magazzino e messaggi WhatsApp; anche se archiviata, purché senza storia (eccezione al §18.7 decisa da Niccolò il 2026-11-10). Un format solo senza edizioni e senza iscritti ad Avvisami. Date, prodotti, quote, liste di check-in, casse e corrispondenze con le tabelle vecchie vanno via con l'edizione; resta `edition.deleted`/`series.deleted` nel registro. Le edizioni con storia si nascondono cambiando stato | Niccolo |
 | 2026-11-11 | Chiusura del sistema vecchio, prima parte (decisione di Niccolò): `/scanner` sempre nuovo, tolte `/api/tickets/{verify,unverify,stats}` e `/api/orders/add-extra`; tolti l'invio di recensioni (`POST /api/reviews`) e prenotazioni dalle schede evento (`POST /api/bookings`); il checkout classico non crea più ordini né pagamenti (`POST /api/orders`, `GET /api/nexi/checkout`, pay-link vecchio rispondono 410), mentre `/api/nexi/callback` e `/api/nexi/notifica` restano per i pagamenti già avviati. Modulo rimborsi vecchio: resta (l'IBAN serve per il bonifico) con limite di 3 richieste ogni 15 minuti; IBAN in chiaro come prima (non serve cifrarlo, decisione di Niccolò). Tolta la cassa vecchia (`/cashier`, `/api/cashier/*`): `/cashier` porta a `/cassa`. Checkout nuovo acceso di default (`NUOVO_CHECKOUT=0` lo spegne per emergenza): le schede /eventi delle edizioni usano la scheda nuova col catalogo | Niccolo |
+| 2026-12-27 | Rendiconto per cassa (Modello D, DM 5/3/2020) nell'admin, per anno solare, solo owner e admin. Principio di cassa: incassi alla data del pagamento meno rimborsi pagati, costi solo se pagati alla data del pagamento, più una prima nota per i movimenti fuori dal sito. Sezione di ogni edizione scelta a mano (tabella separata, così le archiviate restano intatte) con suggerimento dal format; costi generali in A. Un anno approvato è bloccato e fa da confronto; un Modello D compilato si importa da Excel. Nessuna dipendenza nuova: il .xlsx si legge e scrive con `node:zlib`. Modello E (aggregato, ≤ 60.000 €) non adottato: Niccolo ha scelto il D. | Niccolo, thread Modello D |
 
 ---
 

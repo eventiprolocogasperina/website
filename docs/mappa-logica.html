@@ -97,6 +97,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   <a href="#ingresso">Ingresso e scanner</a>
   <a href="#cassa">Cassa</a>
   <a href="#rimborsi">Rimborsi</a>
+  <a href="#rendiconto">Rendiconto per cassa</a>
   <a href="#accessi">Accessi e ruoli</a>
   <a href="#automatismi">Notifiche e automatismi</a>
   <a href="#novita">Cosa è cambiato</a>
@@ -376,6 +377,20 @@ flowchart LR
     <div class="box"><h3>Vecchio <span class="badge b-old">In uso oggi</span></h3><ul><li>Modulo pubblico <code>/zuccaland/rimborso</code> → <code>/api/refunds</code>.</li><li>IBAN validato (struttura e checksum) e salvato.</li><li>Senza importo: si assume l'intero ordine.</li></ul></div>
     <div class="box"><h3>Nuovo <span class="badge b-new">Pronto</span></h3><ol class="steps" style="margin:0"><li>Richiesta da "I miei biglietti" (serve il token dell'ordine).</li><li>IBAN validato e <b>cifrato</b>; non compare mai nel registro.</li><li>In admin: approva o rifiuta con motivo.</li><li>"Segna eseguito" dopo il bonifico: lo stato dell'ordine si ricalcola.</li></ol></div>
   </div>
+</section>
+
+<section id="rendiconto">
+  <h2>Rendiconto per cassa (Modello D)</h2>
+  <p>Admin › Associazione › Rendiconto per cassa, solo titolare e amministratori (<code>rendiconto.manage</code>). Un rendiconto per anno solare, secondo il Modello D del DM 5 marzo 2020.</p>
+  <ol class="steps">
+    <li><b>Entrate degli eventi</b>: pagamenti riusciti (Nexi, contanti, POS, bonifico; non gli omaggi) alla data dell'incasso, meno i rimborsi pagati alla data del rimborso. Vanno nella sezione scelta per l'evento: A7, B3, C2 (raccolta occasionale) o C1. Senza scelta vale quella dell'edizione precedente dello stesso format, altrimenti B.</li>
+    <li><b>Costi</b>: solo quelli pagati, alla data del pagamento. Voce automatica da sezione dell'evento e categoria (costi generali in A), o scelta a mano sul costo.</li>
+    <li><b>Prima nota</b>: quote, contributi, sponsor, banca, commissioni e giroconti cassa↔banca. Si annulla, non si cancella.</li>
+    <li><b>Saldi</b>: cassa (contanti) e banca al 31/12 = saldi d'apertura + movimenti; si correggono con l'estratto conto. Controllo di quadratura come nel modello.</li>
+    <li><b>Ogni voce</b> si può correggere a mano. <b>Approva</b> (data dell'assemblea e quadratura a zero) blocca gli importi: diventano il confronto dell'anno dopo. Solo il titolare riapre.</li>
+    <li><b>Importa da Excel</b> un Modello D compilato (es. il 2025): l'anno diventa "importato" e fa da confronto e saldi d'apertura.</li>
+    <li>PDF (con i rendiconti delle raccolte fondi occasionali in allegato) ed Excel con le formule.</li>
+  </ol>
 </section>
 
 <section id="accessi">

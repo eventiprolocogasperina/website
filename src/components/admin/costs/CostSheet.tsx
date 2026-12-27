@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { Button, Field, Input, MoneyInput, Select, Sheet, SheetContent, Switch, Textarea } from '@/components/ui';
 import { COST_CATEGORIES, COST_PAYMENT_LABELS, COST_PAYMENT_METHODS, type CostPaymentMethod } from '@/lib/costs';
 import { romeDateKey } from '@/lib/dates';
+import { COST_LINE_OPTIONS, lineLabel } from '@/lib/modello-d';
 import type { CostInput, CostRow } from '@/server/domain/costs';
 import { ReceiptField, type ReceiptValue } from './ReceiptField';
 
 const NO_ITEM = 'none';
+const AUTO_LINE = 'auto';
 
 /** Dettaglio di un costo: nuovo, modifica, o sola lettura (edizione conclusa o voce annullata). */
 export function CostSheet({
@@ -40,6 +42,7 @@ export function CostSheet({
     attachment: 'keep' as ReceiptValue,
     notes: row?.notes ?? '',
     inventoryItemId: row?.inventoryItemId ?? NO_ITEM,
+    rendicontoLine: row?.rendicontoLine ?? AUTO_LINE,
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,7 +52,7 @@ export function CostSheet({
     if (!form.amountCents) return setError('Scrivi l’importo.');
     setBusy(true);
     setError('');
-    const err = await onSave({ ...form, amountCents: form.amountCents, inventoryItemId: form.inventoryItemId === NO_ITEM ? null : form.inventoryItemId });
+    const err = await onSave({ ...form, amountCents: form.amountCents, inventoryItemId: form.inventoryItemId === NO_ITEM ? null : form.inventoryItemId, rendicontoLine: form.rendicontoLine === AUTO_LINE ? null : form.rendicontoLine });
     setBusy(false);
     if (err) setError(err);
   }
@@ -114,6 +117,14 @@ export function CostSheet({
               <Select value={form.inventoryItemId} onValueChange={(inventoryItemId) => set({ inventoryItemId })} options={[{ value: NO_ITEM, label: 'Nessuno' }, ...items.map((i) => ({ value: i.id, label: i.name }))]} disabled={readOnly} />
             </Field>
           )}
+          <Field label="Voce del rendiconto per cassa" help="Automatica: dalla sezione dell’evento e dalla categoria. Cambiala solo se il commercialista lo chiede.">
+            <Select
+              value={form.rendicontoLine}
+              onValueChange={(rendicontoLine) => set({ rendicontoLine })}
+              options={[{ value: AUTO_LINE, label: 'Automatica' }, ...COST_LINE_OPTIONS.map((k) => ({ value: k, label: lineLabel(k) }))]}
+              disabled={readOnly}
+            />
+          </Field>
           <Field label="Note">
             <Textarea value={form.notes} onChange={(e) => set({ notes: e.target.value })} rows={3} />
           </Field>
