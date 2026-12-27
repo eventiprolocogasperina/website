@@ -368,6 +368,7 @@ export interface EditionModule<S extends z.ZodTypeAny> {
 | `landing-page` | Pagina dedicata | pagina a blocchi sotto il percorso del format | `ZuccalandClient.tsx`, pagine A&P |
 | `paylink` | Pagamento con link | ordini creati dall'admin e pagati via link | `/admin/orders/pay-by-link` |
 | `broadcast` | Messaggi ai partecipanti | invio WhatsApp ed email a un segmento | `/api/admin/whatsapp/send-broadcast` |
+| `waitlist` | Lista d'attesa | iscrizione dalla pagina d'acquisto quando l'edizione o una data è esaurita; elenco, stati e CSV nell'admin; **nessuna email** | — |
 
 **Regole dei moduli**:
 - Un modulo legge e scrive solo attraverso i servizi di dominio, o tramite le proprie tabelle con il prefisso `mod_<key>_`.
@@ -972,6 +973,7 @@ Queste regole non si violano mai, nemmeno temporaneamente:
 | 2026-11-09 | Mappa logica del sistema in `docs/mappa-logica.html`, da aggiornare a ogni PR che cambia un flusso. Versione semplice in admin, Sistema › Mappa del sistema (`settings.manage`): semaforo per nodo dai controlli di `/stato`, dagli allarmi in `alert_throttle` (7 giorni), dalle email e dai pagamenti falliti (24 ore) e dai rimborsi fermi; solo conteggi e testi fissi dei log (§18.11) | Niccolo / Claude |
 | 2026-11-10 | Eliminazione di edizioni e format da Impostazioni (owner/admin, `editions.archive`), con conferma scrivendo il nome. Un'edizione si elimina solo senza ordini, turni o vendite di cassa, ingressi, costi, movimenti di magazzino e messaggi WhatsApp; anche se archiviata, purché senza storia (eccezione al §18.7 decisa da Niccolò il 2026-11-10). Un format solo senza edizioni e senza iscritti ad Avvisami. Date, prodotti, quote, liste di check-in, casse e corrispondenze con le tabelle vecchie vanno via con l'edizione; resta `edition.deleted`/`series.deleted` nel registro. Le edizioni con storia si nascondono cambiando stato | Niccolo |
 | 2026-11-11 | Chiusura del sistema vecchio, prima parte (decisione di Niccolò): `/scanner` sempre nuovo, tolte `/api/tickets/{verify,unverify,stats}` e `/api/orders/add-extra`; tolti l'invio di recensioni (`POST /api/reviews`) e prenotazioni dalle schede evento (`POST /api/bookings`); il checkout classico non crea più ordini né pagamenti (`POST /api/orders`, `GET /api/nexi/checkout`, pay-link vecchio rispondono 410), mentre `/api/nexi/callback` e `/api/nexi/notifica` restano per i pagamenti già avviati. Modulo rimborsi vecchio: resta (l'IBAN serve per il bonifico) con limite di 3 richieste ogni 15 minuti; IBAN in chiaro come prima (non serve cifrarlo, decisione di Niccolò). Tolta la cassa vecchia (`/cashier`, `/api/cashier/*`): `/cashier` porta a `/cassa`. Checkout nuovo acceso di default (`NUOVO_CHECKOUT=0` lo spegne per emergenza): le schede /eventi delle edizioni usano la scheda nuova col catalogo | Niccolo |
+| 2026-12-27 | Lista d'attesa (modulo `waitlist`, tabella `mod_waitlist_entries`): nome, email, telefono, persone e data; lo staff contatta a mano, il sito non manda email | Niccolo, project chat |
 
 ---
 

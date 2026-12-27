@@ -15,10 +15,11 @@ export type ModuleKey =
   | 'free-booking'
   | 'landing-page'
   | 'paylink'
-  | 'broadcast';
+  | 'broadcast'
+  | 'waitlist';
 
 /** Voce sotto "Moduli" nella scheda edizione: la pagina è /admin/e/<edizione>/m/<key>. */
-export type AdminNavItem = { label: string; icon: 'send' | 'camera' | 'star' | 'link' | 'megaphone' | 'map' | 'chef' | 'palette' | 'cloud'; permission: Permission; badge?: 'photos' };
+export type AdminNavItem = { label: string; icon: 'send' | 'camera' | 'star' | 'link' | 'megaphone' | 'map' | 'chef' | 'palette' | 'cloud' | 'hourglass'; permission: Permission; badge?: 'photos' };
 /** Riquadro nella pagina di dettaglio ordine (prompt 12 lo disegna). */
 export type OrderPanel = { key: string; title: string; permission: Permission };
 /** Azione nel menu "Altre azioni" dell'ordine. */

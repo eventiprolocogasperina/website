@@ -16,6 +16,7 @@ import {
   notifySignups,
   ordersV2,
   series,
+  waitlistEntries,
   whatsappBroadcasts,
 } from '@/server/db/schema';
 import { audit } from '@/server/domain/audit';
@@ -35,7 +36,7 @@ const n = async (q: Promise<Array<{ n: number }>>) => (await q)[0]?.n ?? 0;
 /** Cosa impedisce l'eliminazione, in parole per l'admin. Vuoto: si può eliminare. */
 export async function editionDeleteBlockers(tx: Tx, editionId: string): Promise<string[]> {
   const lists = tx.select({ id: checkinLists.id }).from(checkinLists).where(eq(checkinLists.editionId, editionId));
-  const [orders, sessions, sales, entries, costRows, stock, broadcasts] = await Promise.all([
+  const [orders, sessions, sales, entries, costRows, stock, broadcasts, waiting] = await Promise.all([
     n(tx.select({ n: count() }).from(ordersV2).where(eq(ordersV2.editionId, editionId))),
     n(tx.select({ n: count() }).from(cashSessions).where(eq(cashSessions.editionId, editionId))),
     n(tx.select({ n: count() }).from(cashSales).where(eq(cashSales.editionId, editionId))),
@@ -43,6 +44,7 @@ export async function editionDeleteBlockers(tx: Tx, editionId: string): Promise<
     n(tx.select({ n: count() }).from(costs).where(eq(costs.editionId, editionId))),
     n(tx.select({ n: count() }).from(inventoryMovements).where(eq(inventoryMovements.editionId, editionId))),
     n(tx.select({ n: count() }).from(whatsappBroadcasts).where(eq(whatsappBroadcasts.editionId, editionId))),
+    n(tx.select({ n: count() }).from(waitlistEntries).where(eq(waitlistEntries.editionId, editionId))),
   ]);
   return [
     orders && `${orders} ordini`,
@@ -51,6 +53,7 @@ export async function editionDeleteBlockers(tx: Tx, editionId: string): Promise<
     costRows && `${costRows} costi`,
     stock && 'movimenti di magazzino',
     broadcasts && 'messaggi WhatsApp inviati',
+    waiting && `${waiting} iscritti alla lista d’attesa`,
   ].filter((x): x is string => !!x);
 }
 

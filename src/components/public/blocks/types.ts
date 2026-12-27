@@ -10,6 +10,8 @@ export type BlockData = {
   series: { id: string; slug: string; name: string; landingPath: string | null } | null;
   /** Dove porta "Acquista": null se l'edizione non vende online in questo momento. */
   checkoutHref: string | null;
+  /** Lista d'attesa aperta (modulo waitlist, edizione o data esaurita): dove ci si iscrive. */
+  waitlistHref: string | null;
   prices: Array<{ id: string; name: string; description: string | null; priceCents: number; extra: boolean }>;
   sponsors: Array<{ name: string; logoUrl: string; websiteUrl: string | null }>;
   reviews: Record<string, Array<{ name: string | null; rating: number; comment: string | null }>>;
@@ -27,6 +29,7 @@ export const EMPTY_BLOCK_DATA: BlockData = {
   edition: null,
   series: null,
   checkoutHref: null,
+  waitlistHref: null,
   prices: [],
   sponsors: [],
   reviews: {},
