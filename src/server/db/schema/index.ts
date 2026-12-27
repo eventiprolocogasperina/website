@@ -9,3 +9,4 @@ export * from './transparency';
 export * from './site';
 export * from './notifications';
 export * from './costs';
+export * from './waitlist';

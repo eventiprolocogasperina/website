@@ -7,6 +7,8 @@ import { editionLinks, type EditionLinks } from '@/lib/public/edition-links';
 import { moduleSettings } from '@/modules/registry';
 import type { ActivitiesSettings } from '@/modules/activities/module';
 import { activityPlacesLeft } from '@/modules/activities/server';
+import type { WaitlistSettings } from '@/modules/waitlist/module';
+import { waitlistSessions, type WaitlistSession } from '@/modules/waitlist/rules';
 import { publicCtx } from '@/server/auth/context-shared';
 import { getDb } from '@/server/db/client';
 import { discountsV2, editions, legacyIdMap, ordersV2, products, series, sessions } from '@/server/db/schema';
@@ -64,6 +66,8 @@ export type CheckoutView = {
   timeSlots: boolean;
   showRemaining: boolean;
   activities: CheckoutActivities | null;
+  /** Lista d'attesa (modulo waitlist): aperta se l'edizione o una data è esaurita. null = chiusa. */
+  waitlist: { sessions: WaitlistSession[]; maxPeople: number; intro: string } | null;
 };
 
 type TimeSlotSettings = { showRemaining: boolean; lowThreshold: number; closeMinutesBefore: number };
@@ -141,6 +145,25 @@ export async function getCheckout(slug: string, now = new Date()): Promise<Check
     };
   }
 
+  const onlineProducts = online.map((p) => ({
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    kind: p.kind,
+    priceCents: p.priceCents,
+    requiresSession: p.requiresSession,
+    minPerOrder: p.minPerOrder,
+    maxPerOrder: p.maxPerOrder,
+    remaining: Object.fromEntries(availability.products.filter((x) => x.productId === p.id).map((x) => [x.sessionId ?? '', x.remaining])),
+  }));
+
+  let waitlist: CheckoutView['waitlist'] = null;
+  if (edition.enabledModules.includes('waitlist')) {
+    const w = moduleSettings('waitlist', edition.moduleSettings) as WaitlistSettings;
+    const list = waitlistSessions(edition.status, shownSessions, onlineProducts, now);
+    if (list) waitlist = { sessions: list, maxPeople: w.maxPeople, intro: w.intro };
+  }
+
   return {
     edition: {
       id: edition.id,
@@ -160,20 +183,11 @@ export async function getCheckout(slug: string, now = new Date()): Promise<Check
     selling: closedReason === null,
     closedReason,
     sessions: shownSessions,
-    products: online.map((p) => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      kind: p.kind,
-      priceCents: p.priceCents,
-      requiresSession: p.requiresSession,
-      minPerOrder: p.minPerOrder,
-      maxPerOrder: p.maxPerOrder,
-      remaining: Object.fromEntries(availability.products.filter((x) => x.productId === p.id).map((x) => [x.sessionId ?? '', x.remaining])),
-    })),
+    products: onlineProducts,
     timeSlots,
     showRemaining: ts.showRemaining,
     activities,
+    waitlist,
   };
 }
 
