@@ -1,0 +1,428 @@
+/* Tombola da proiettare: pensata per 16:9 a schermo intero, leggibile da lontano. */
+.root {
+  --blu: #1a4f9c;
+  --blu-scuro: #0a1b3d;
+  --notte: #06122b;
+  --oro: #efb243;
+  --oro-chiaro: #ffd98a;
+  --crema: #fff8ea;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: minmax(0, 29vw) minmax(0, 1fr);
+  gap: 2.2vw;
+  padding: 2.6vh 2.4vw 2.6vh 2.4vw;
+  color: var(--crema);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  overflow: hidden;
+  background: var(--notte);
+  user-select: none;
+}
+.nascondiCursore { cursor: none; }
+
+.sfondo {
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  background:
+    radial-gradient(40% 50% at 18% 30%, rgba(26, 79, 156, 0.55), transparent 70%),
+    radial-gradient(35% 45% at 85% 80%, rgba(239, 178, 67, 0.16), transparent 70%),
+    radial-gradient(50% 60% at 70% 10%, rgba(26, 79, 156, 0.35), transparent 70%),
+    linear-gradient(160deg, #0b2050 0%, var(--notte) 60%);
+  animation: respiro 18s ease-in-out infinite alternate;
+}
+@keyframes respiro {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-3%, 2%, 0) scale(1.06); }
+}
+
+/* ── Colonna di sinistra ─────────────────────────── */
+.lato {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  gap: 1.6vh;
+}
+.logoCarta {
+  background: #fff;
+  border-radius: 2.2vh;
+  padding: 1.2vh 2.2vh;
+  box-shadow: 0 1.2vh 4vh rgba(0, 0, 0, 0.35), inset 0 -0.4vh 0 rgba(239, 178, 67, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.logo { height: 15vh; width: auto; display: block; }
+.titolo {
+  font-family: 'Playfair Display SC', 'Cormorant Garamond', Georgia, serif;
+  font-size: 4.6vh;
+  letter-spacing: 0.35em;
+  text-indent: 0.35em;
+  color: var(--oro);
+  text-transform: uppercase;
+  line-height: 1;
+  text-shadow: 0 0.3vh 1.4vh rgba(239, 178, 67, 0.35);
+}
+
+.pallaZona {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8vh;
+}
+.palla {
+  --d: min(34vh, 24vw);
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.85) 0 6%, transparent 22%),
+    radial-gradient(circle at 50% 50%, #f7c45e 0%, var(--oro) 45%, #b97813 100%);
+  box-shadow:
+    0 3vh 6vh rgba(0, 0, 0, 0.5),
+    0 0 8vh rgba(239, 178, 67, 0.35),
+    inset -2vh -2.5vh 4vh rgba(120, 70, 0, 0.45),
+    inset 1vh 1vh 3vh rgba(255, 255, 255, 0.35);
+}
+.pallaDisco {
+  width: 64%;
+  height: 64%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff 0%, #fff8ea 60%, #efe3c8 100%);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0.6vh 1.4vh rgba(0, 0, 0, 0.18), 0 0 0 0.6vh rgba(26, 79, 156, 0.95);
+}
+.pallaNumero {
+  font-size: calc(var(--d) * 0.36);
+  font-weight: 800;
+  color: var(--blu);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.vuota .pallaNumero { color: rgba(26, 79, 156, 0.35); }
+.gira { animation: gira 0.42s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.gira .pallaNumero { filter: blur(1.5px); opacity: 0.85; }
+@keyframes gira {
+  0% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-1.6vh, -1vh) rotate(-14deg); }
+  50% { transform: translate(0.6vh, 0.8vh) rotate(8deg); }
+  75% { transform: translate(1.6vh, -0.8vh) rotate(16deg); }
+  100% { transform: translate(0, 0) rotate(0); }
+}
+.arriva { animation: arriva 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.arriva .pallaNumero { animation: numeroArriva 0.9s ease-out both; }
+@keyframes arriva {
+  0% { transform: scale(0.35) rotate(-200deg); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes numeroArriva {
+  0%, 35% { transform: scale(0.4); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.smorfia {
+  min-height: 4.2vh;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: 3.8vh;
+  color: var(--oro-chiaro);
+  text-align: center;
+  animation: appare 0.6s 0.5s ease-out both;
+}
+@keyframes appare { from { opacity: 0; transform: translateY(1vh); } to { opacity: 1; transform: none; } }
+
+.recenti { width: 100%; text-align: center; }
+.etichetta {
+  font-size: 1.7vh;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 234, 0.6);
+  margin-bottom: 1vh;
+}
+.recentiFila { display: flex; justify-content: center; gap: 1.2vh; min-height: 7.4vh; align-items: center; }
+.nessuno { color: rgba(255, 248, 234, 0.45); font-size: 2.2vh; }
+.pallina {
+  width: 7.4vh;
+  height: 7.4vh;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 3.2vh;
+  color: var(--blu);
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #fff4dc 55%, #e8d3a6 100%);
+  box-shadow: 0 0 0 0.35vh var(--oro), 0 0.8vh 1.6vh rgba(0, 0, 0, 0.35);
+  animation: entraPallina 0.5s ease-out both;
+}
+.pallina:first-child { width: 8.4vh; height: 8.4vh; font-size: 3.7vh; }
+@keyframes entraPallina { from { transform: translateX(-3vh) scale(0.6); opacity: 0; } }
+
+.contatore { display: flex; align-items: baseline; gap: 1vh; }
+.contatoreNum { font-size: 5.4vh; font-weight: 800; color: var(--oro); font-variant-numeric: tabular-nums; line-height: 1; }
+.contatoreTot { font-size: 2.2vh; color: rgba(255, 248, 234, 0.7); }
+
+/* ── Tabellone ───────────────────────────────────── */
+.centro { display: flex; flex-direction: column; gap: 2vh; min-height: 0; min-width: 0; }
+.tabellone {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 1.6vh 1.6vw;
+}
+.cartella {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 0.8vh;
+  padding: 1vh;
+  border-radius: 1.6vh;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(239, 178, 67, 0.28);
+  box-shadow: inset 0 0 3vh rgba(0, 0, 0, 0.25);
+}
+.casella {
+  display: grid;
+  place-items: center;
+  border-radius: 1vh;
+  font-size: min(5vh, 3vw);
+  min-height: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 248, 234, 0.3);
+  background: rgba(6, 18, 43, 0.45);
+  transition: color 0.4s, background 0.4s;
+  position: relative;
+}
+.segnata {
+  color: var(--blu-scuro);
+  background: linear-gradient(160deg, #ffe3a3 0%, var(--oro) 55%, #d6921f 100%);
+  box-shadow: 0 0.5vh 1.4vh rgba(239, 178, 67, 0.35), inset 0 -0.4vh 0 rgba(120, 70, 0, 0.3);
+  animation: segna 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes segna {
+  0% { transform: scale(1.9); filter: brightness(1.8); z-index: 2; }
+  100% { transform: scale(1); filter: none; }
+}
+.ultima {
+  color: var(--blu);
+  background: linear-gradient(160deg, #fff, var(--crema));
+  z-index: 1;
+  animation: segna 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both, pulsa 1.6s 0.7s ease-in-out infinite;
+}
+@keyframes pulsa {
+  0%, 100% { box-shadow: 0 0 0 0.4vh var(--oro), 0 0 2vh 0.6vh rgba(239, 178, 67, 0.75); }
+  50% { box-shadow: 0 0 0 0.6vh var(--oro), 0 0 4.5vh 1.4vh rgba(239, 178, 67, 0.9); }
+}
+
+/* ── Premi ───────────────────────────────────────── */
+.premi { display: flex; gap: 1.2vw; }
+.premio {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4vh;
+  padding: 1.2vh 1vw;
+  border-radius: 1.6vh;
+  border: 1px solid rgba(255, 248, 234, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--crema);
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.2s, background 0.3s;
+}
+.premio:hover { transform: translateY(-0.3vh); }
+.premioNome { font-size: 2.8vh; font-weight: 800; letter-spacing: 0.04em; }
+.premioDesc { font-size: 1.8vh; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.premioStato { font-size: 1.4vh; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.6; }
+.premioPalio {
+  border-color: var(--oro);
+  background: linear-gradient(180deg, rgba(239, 178, 67, 0.22), rgba(239, 178, 67, 0.08));
+  box-shadow: 0 0 3vh rgba(239, 178, 67, 0.25);
+}
+.premioPalio .premioNome { color: var(--oro-chiaro); }
+.premioPalio .premioStato { opacity: 1; color: var(--oro); }
+.premioVinto { opacity: 0.55; }
+.premioVinto .premioNome { text-decoration: line-through; text-decoration-color: var(--oro); text-decoration-thickness: 0.3vh; }
+
+/* ── Comandi ─────────────────────────────────────── */
+.comandi {
+  position: fixed;
+  left: 50%;
+  bottom: 2vh;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgba(6, 18, 43, 0.88);
+  border: 1px solid rgba(255, 248, 234, 0.15);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  transition: opacity 0.35s, transform 0.35s;
+  z-index: 5;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 96vw;
+}
+.comandiNascosti { opacity: 0; transform: translate(-50%, 20px); pointer-events: none; }
+.comandi kbd, .estrai kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  margin-left: 8px;
+  opacity: 0.8;
+}
+.btn, .btnOro, .btnRosso, .btnTenue, .estrai {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 248, 234, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--crema);
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+.btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+.btn:active, .btnOro:active, .estrai:active { transform: scale(0.97); }
+button:disabled { opacity: 0.4; cursor: default; }
+.estrai {
+  background: linear-gradient(180deg, #ffd98a, var(--oro));
+  color: var(--blu-scuro);
+  border-color: transparent;
+  font-size: 18px;
+  font-weight: 800;
+  padding: 10px 26px;
+}
+.btnOro { background: var(--blu); border-color: var(--oro); color: #fff; }
+.btnOro:hover { background: #2160bd; }
+.btnRosso { border-color: rgba(255, 120, 120, 0.45); color: #ffc2c2; background: rgba(255, 80, 80, 0.08); }
+.btnRosso:hover:not(:disabled) { background: rgba(255, 80, 80, 0.2); }
+.btnTenue { background: transparent; border-color: transparent; color: rgba(255, 248, 234, 0.6); font-size: 13px; }
+
+/* ── Finestre ────────────────────────────────────── */
+.velo, .veloPremio {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgba(3, 9, 24, 0.72);
+  backdrop-filter: blur(6px);
+  animation: appare 0.25s ease-out both;
+  padding: 20px;
+}
+.dialogo {
+  width: min(640px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  background: linear-gradient(180deg, #102a5c, #0a1b3d);
+  border: 1px solid rgba(239, 178, 67, 0.35);
+  border-radius: 22px;
+  padding: 26px 28px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  user-select: text;
+}
+.dialogoTitolo { font-size: 24px; font-weight: 800; color: var(--oro-chiaro); margin: 0 0 6px; font-family: inherit; }
+.dialogoTesto { font-size: 15px; color: rgba(255, 248, 234, 0.75); margin: 0 0 18px; font-family: inherit; }
+.dialogoAzioni { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+.premiForm { display: flex; flex-direction: column; gap: 10px; }
+.premioRiga { display: grid; grid-template-columns: 22px 104px 1fr; align-items: center; gap: 10px; font-size: 16px; }
+.premioRiga input[type='checkbox'], .smorfiaScelta input { width: 20px; height: 20px; accent-color: var(--oro); }
+.premioRigaNome { font-weight: 700; }
+.premioRigaSpenta .premioRigaNome { opacity: 0.45; }
+.campo {
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 248, 234, 0.2);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--crema);
+  width: 100%;
+}
+.campo:focus { outline: 2px solid var(--oro); outline-offset: 1px; }
+.campo:disabled { opacity: 0.35; }
+.smorfiaScelta { display: flex; gap: 10px; align-items: center; margin-top: 16px; font-size: 14px; color: rgba(255, 248, 234, 0.8); }
+
+/* ── Premio a tutto schermo ──────────────────────── */
+.veloPremio { background: radial-gradient(circle at 50% 45%, rgba(26, 79, 156, 0.85), rgba(3, 9, 24, 0.94)); overflow: hidden; }
+.coriandoli { position: absolute; inset: 0; pointer-events: none; }
+.coriandoli span {
+  position: absolute;
+  top: -5vh;
+  animation-name: cade;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+@keyframes cade {
+  0% { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate3d(6vw, 112vh, 0) rotate(720deg); opacity: 0.9; }
+}
+.premioScheda {
+  position: relative;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.4vh;
+  animation: scheda 0.8s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+@keyframes scheda { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.premioLogo { height: 14vh; width: auto; background: #fff; padding: 1.2vh; border-radius: 2vh; box-shadow: 0 1vh 4vh rgba(0, 0, 0, 0.4); }
+.premioGrande {
+  font-size: min(22vh, 17vw);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #fff3cf 0%, var(--oro) 55%, #c9810f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1vh 3vh rgba(239, 178, 67, 0.45));
+  animation: battito 1.4s 0.8s ease-in-out infinite;
+}
+@keyframes battito { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.premioVince { display: flex; flex-direction: column; gap: 0.6vh; }
+.premioVince span { font-size: 2.4vh; letter-spacing: 0.3em; text-transform: uppercase; color: rgba(255, 248, 234, 0.7); }
+.premioVince strong { font-size: min(6.5vh, 5vw); color: #fff; font-weight: 800; max-width: 80vw; }
+.premioInfo { font-size: 2.4vh; color: var(--oro-chiaro); }
+.premioAzioni { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 1vh; }
+
+/* Schermi stretti o in verticale (telefono): una colonna. */
+@media (max-aspect-ratio: 1/1) {
+  .root { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow-y: auto; position: fixed; gap: 2vh; }
+  .lato { display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'logo palla' 'titolo palla' 'recenti recenti' 'conta conta'; }
+  .logoCarta { grid-area: logo; }
+  .logo { height: 9vh; }
+  .titolo { grid-area: titolo; font-size: 3vh; }
+  .pallaZona { grid-area: palla; }
+  .palla { --d: 20vh; }
+  .recenti { grid-area: recenti; }
+  .contatore { grid-area: conta; justify-content: center; }
+  .casella { font-size: 4.2vw; }
+  .premi { flex-wrap: wrap; padding-bottom: 90px; }
+  .premio { flex: 1 1 30%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfondo, .gira, .arriva, .segnata, .ultima, .premioGrande, .coriandoli span { animation: none !important; }
+}
