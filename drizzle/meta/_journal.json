@@ -161,13 +161,20 @@
       "version": "7",
       "when": 1798395950052,
       "tag": "0022_lista_attesa",
-        "breakpoints": true
-      },
-      {
+      "breakpoints": true
+    },
+    {
       "idx": 23,
       "version": "7",
       "when": 1798396755085,
       "tag": "0023_ricevute_contributi",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798397434513,
+      "tag": "0025_ricevute_destinatario",
       "breakpoints": true
     }
   ]

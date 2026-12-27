@@ -30,10 +30,13 @@ export type ReceiptView = {
   /** "24/10/2026" */
   issuedOn: string;
   issuer: ReceiptIssuer;
+  /** Logo della Pro Loco (data URI PNG), in alto a destra. */
+  logo?: string;
   title: string;
   orderCode: string;
   editionTitle: string;
-  payerName: string | null;
+  /** Destinatario, se è già stato inserito. Senza, il PDF non si crea. */
+  recipient: { name: string; taxCodeLabel: string; address: string | null; email: string } | null;
   lines: Array<{ name: string; quantity: number; unitLabel: string; totalLabel: string }>;
   discountLabel: string | null;
   totalLabel: string;
@@ -76,7 +79,8 @@ export function receiptPlainText(r: ReceiptView): string {
     '',
     `${r.title} n. ${r.number} del ${r.issuedOn}`,
     `Ordine ${r.orderCode} · ${r.editionTitle}`,
-    r.payerName ? `Ricevuto da: ${r.payerName}` : '',
+    r.recipient ? `Ricevuto da: ${r.recipient.name} · ${r.recipient.taxCodeLabel}` : '',
+    r.recipient?.address ?? '',
     '',
     ...r.lines.map((l) => `${l.quantity} × ${l.name}: ${l.totalLabel}`),
     r.discountLabel ?? '',
@@ -89,4 +93,80 @@ export function receiptPlainText(r: ReceiptView): string {
     .filter((line, i, all) => line !== '' || (all[i - 1] ?? '') !== '')
     .join('\n')
     .trim();
+}
+
+/*
+ * Destinatario della ricevuta: si inserisce o si conferma prima di creare il PDF. Per una persona nome,
+ * cognome, codice fiscale ed email; per un ente o un'azienda denominazione, codice fiscale o partita IVA,
+ * sede (facoltativa) ed email. Nessun altro dato è richiesto da una ricevuta non fiscale.
+ */
+export type RecipientKind = 'person' | 'entity';
+export type ReceiptRecipient = {
+  kind: RecipientKind;
+  firstName: string;
+  lastName: string;
+  company: string;
+  taxCode: string;
+  email: string;
+  address: string;
+};
+
+const ODD = [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23];
+const OMOCODE = 'LMNPQRSTUV';
+
+/** Codice fiscale di una persona (16 caratteri), con il carattere di controllo e le omocodie. */
+export function isPersonalTaxCode(raw: string): boolean {
+  const cf = raw.trim().toUpperCase();
+  if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(cf)) return false;
+  let sum = 0;
+  for (let i = 0; i < 15; i++) {
+    const ch = cf[i];
+    const n = /[0-9]/.test(ch) ? Number(ch) : ch.charCodeAt(0) - 65;
+    sum += i % 2 === 0 ? ODD[n] : n;
+  }
+  return String.fromCharCode(65 + (sum % 26)) === cf[15] && [6, 7, 9, 10, 12, 13, 14].every((i) => /[0-9]/.test(cf[i]) || OMOCODE.includes(cf[i]));
+}
+
+/** Codice fiscale numerico o partita IVA (11 cifre), con la cifra di controllo. */
+export function isNumericTaxCode(raw: string): boolean {
+  const v = raw.trim();
+  if (!/^\d{11}$/.test(v)) return false;
+  let sum = 0;
+  for (let i = 0; i < 10; i++) {
+    let d = Number(v[i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return (10 - (sum % 10)) % 10 === Number(v[10]);
+}
+
+/** Errori del modulo, per campo (vuoto = tutto a posto). */
+export function recipientErrors(r: ReceiptRecipient): Partial<Record<keyof ReceiptRecipient, string>> {
+  const e: Partial<Record<keyof ReceiptRecipient, string>> = {};
+  if (r.kind === 'person') {
+    if (r.firstName.trim().length < 2) e.firstName = 'Scrivi il nome.';
+    if (r.lastName.trim().length < 2) e.lastName = 'Scrivi il cognome.';
+    if (!isPersonalTaxCode(r.taxCode)) e.taxCode = 'Codice fiscale non valido: controlla i 16 caratteri.';
+  } else {
+    if (r.company.trim().length < 2) e.company = 'Scrivi la denominazione.';
+    if (!isNumericTaxCode(r.taxCode) && !isPersonalTaxCode(r.taxCode)) e.taxCode = 'Scrivi un codice fiscale o una partita IVA validi.';
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim())) e.email = 'Scrivi un indirizzo email valido.';
+  return e;
+}
+
+/** Nome da stampare: "Mario Rossi" oppure la denominazione dell'ente. */
+export const recipientDisplayName = (r: Pick<ReceiptRecipient, 'kind' | 'firstName' | 'lastName' | 'company'>) =>
+  r.kind === 'entity' ? r.company.trim() : `${r.firstName.trim()} ${r.lastName.trim()}`.trim();
+
+export const emptyRecipient = (over: Partial<ReceiptRecipient> = {}): ReceiptRecipient => ({ kind: 'person', firstName: '', lastName: '', company: '', taxCode: '', email: '', address: '', ...over });
+
+/** Nome completo del cliente diviso in nome e cognome, per precompilare il modulo ("Maria Rosa Bianchi" → "Maria Rosa", "Bianchi"). */
+export function splitFullName(full: string | null | undefined): { firstName: string; lastName: string } {
+  const parts = (full ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return { firstName: parts[0] ?? '', lastName: '' };
+  return { firstName: parts.slice(0, -1).join(' '), lastName: parts[parts.length - 1] };
 }

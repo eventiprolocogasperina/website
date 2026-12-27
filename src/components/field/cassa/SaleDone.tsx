@@ -6,7 +6,7 @@ import { METHOD_LABEL, type PrinterSettings, type Sale } from '@/lib/cash/types'
 import { formatMoney } from '@/lib/money';
 import type { ApiFn } from './api';
 import { BigButton } from './Keypad';
-import { ReceiptEmail } from './ReceiptEmail';
+import { ReceiptForm } from './ReceiptForm';
 import { printSale, usePrinter } from './printing';
 
 type Props = { /** Per la ricevuta via email; senza, il pulsante non compare. */ api?: ApiFn; sale: Sale; printer: PrinterSettings; editionTitle: string; operatorName?: string; /** Stampare di nuovo dopo la prima stampa (pos.reprint). */ canReprint?: boolean; onNext: () => void };
@@ -78,7 +78,7 @@ export function SaleDone({ api, sale, printer, editionTitle, operatorName, canRe
           {printError}
         </p>
       )}
-      {api && !sale.queued && sale.method !== 'complimentary' && sale.totalCents > 0 && <ReceiptEmail api={api} orderId={sale.orderId} />}
+      {api && !sale.queued && sale.method !== 'complimentary' && sale.totalCents > 0 && <ReceiptForm api={api} orderId={sale.orderId} />}
       <BigButton className="mt-3" onClick={onNext}>
         Nuova vendita
       </BigButton>

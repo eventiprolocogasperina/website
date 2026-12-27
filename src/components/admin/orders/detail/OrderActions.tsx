@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Banknote, CalendarClock, CheckCircle2, FileDown, FileText, Link2, Mail, MoreHorizontal, Send, Undo2, UserPen, XCircle } from 'lucide-react';
+import { Ban, Banknote, CalendarClock, CheckCircle2, FileDown, FileText, Link2, MoreHorizontal, Send, Undo2, UserPen, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { resendTicketsAction } from '@/app/admin/(org)/ordini/actions';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, toast } from '@/components/ui';
@@ -8,7 +8,7 @@ import type { OrderEditionContext } from '@/server/domain/orders/admin-context';
 import type { OrderDetail } from '@/server/domain/orders/admin-detail';
 import { NewOrderSheet } from '../NewOrderSheet';
 import { ConfirmDraftDialog } from './ConfirmDraftDialog';
-import { BlacklistDialog, CancelDialog, EditCustomerDialog, MarkPaidDialog, MoveSessionDialog, PaylinkDialog, SendReceiptDialog } from './OrderDialogs';
+import { BlacklistDialog, CancelDialog, EditCustomerDialog, MarkPaidDialog, MoveSessionDialog, PaylinkDialog, ReceiptDialog } from './OrderDialogs';
 import { RefundDialog } from './RefundDialog';
 
 // Azioni dell'ordine (§10.5): "Reinvia biglietti" in evidenza, il resto nel menu ⋯ con le azioni
@@ -83,18 +83,9 @@ export function OrderActions({ d, paylinkProducts, draftContext }: { d: OrderDet
             Scarica PDF (con il checkout nuovo)
           </DropdownMenuItem>
           {d.order.hasReceipt && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>Ricevuta del contributo</DropdownMenuLabel>
-              <DropdownMenuItem icon={FileText} onSelect={() => window.open(`/api/admin/orders/${d.order.id}/ricevuta`, '_blank', 'noopener')}>
-                Scarica ricevuta
-              </DropdownMenuItem>
-              {d.can.sendReceipt && (
-                <DropdownMenuItem icon={Mail} onSelect={() => setOpen('receipt')}>
-                  Invia ricevuta
-                </DropdownMenuItem>
-              )}
-            </>
+            <DropdownMenuItem icon={FileText} onSelect={() => setOpen('receipt')}>
+              Ricevuta del contributo
+            </DropdownMenuItem>
           )}
           {modules.length > 0 && (
             <>
@@ -119,7 +110,7 @@ export function OrderActions({ d, paylinkProducts, draftContext }: { d: OrderDet
       {open === 'paid' && <MarkPaidDialog d={d} onClose={close} />}
       {open === 'move-session' && <MoveSessionDialog d={d} onClose={close} />}
       {open === 'confirm' && <ConfirmDraftDialog d={d} canCash={d.can.markPaid} onClose={close} />}
-      {open === 'receipt' && <SendReceiptDialog d={d} onClose={close} />}
+      {open === 'receipt' && <ReceiptDialog d={d} onClose={close} />}
       {open === 'paylink' && <PaylinkDialog d={d} products={paylinkProducts} onClose={close} />}
     </>
   );

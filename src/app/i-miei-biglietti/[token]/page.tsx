@@ -9,7 +9,8 @@ import { Reveal } from '@/components/public/motion';
 import { pillSecondary, VisitBanner } from '@/components/public/OrderInfo';
 import { OrderTickets } from '@/components/public/OrderTickets';
 import { getOrderByToken, maskEmail } from '@/server/domain/checkout/my-tickets';
-import { ChangeDate, RefundRequest, SendReceiptButton } from './MyTicketsActions';
+import { getReceiptForCustomer } from '@/server/domain/receipts';
+import { ChangeDate, ReceiptPanel, RefundRequest } from './MyTicketsActions';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'I miei biglietti', robots: { index: false, follow: false }, referrer: 'no-referrer' };
@@ -37,7 +38,7 @@ export default async function MyTicketsPage({ params }: { params: Promise<{ toke
   if (!order) notFound();
   const paid = order.status === 'paid' || order.status === 'partially_refunded';
   // Ricevuta del contributo: anche per ordini poi rimborsati, purché pagati con un importo.
-  const hasReceipt = !!order.paidAt && order.totalCents > 0 && (paid || order.status === 'refunded');
+  const receipt = !!order.paidAt && order.totalCents > 0 && (paid || order.status === 'refunded') ? await getReceiptForCustomer(order.id) : null;
   return (
     <EventPageShell edition={order.edition} eyebrow="I miei biglietti">
       <div className="mx-auto flex max-w-3xl flex-col gap-5">
@@ -73,13 +74,10 @@ export default async function MyTicketsPage({ params }: { params: Promise<{ toke
           </div>
         )}
 
-        {hasReceipt && (
-          <div className="flex flex-wrap justify-center gap-2">
-            <a href={`/i-miei-biglietti/${order.accessToken}/ricevuta.pdf`} className={pillSecondary}>
-              <FileText size={18} aria-hidden /> Scarica la ricevuta
-            </a>
-            {order.customer && <SendReceiptButton token={order.accessToken} className={pillSecondary} />}
-          </div>
+        {receipt && (
+          <Panel icon={<FileText size={18} />} title="Ricevuta del contributo" hint={`Ricevuta n. ${receipt.number}. Inserisci i dati di chi la riceve, poi scaricala o fattela mandare.`}>
+            <ReceiptPanel token={order.accessToken} number={receipt.number} saved={receipt.recipient} draft={receipt.draft} pillClassName={pillSecondary} />
+          </Panel>
         )}
 
         {order.dateChange && (

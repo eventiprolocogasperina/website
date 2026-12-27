@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, primaryKey, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { ordersV2 } from './orders';
 
 /*
@@ -18,12 +18,26 @@ export const receipts = pgTable(
     year: integer('year').notNull(),
     number: integer('number').notNull(),
     issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
+    /*
+     * Destinatario, inserito o confermato prima di creare il PDF (migrazione 0025). `person`: nome,
+     * cognome e codice fiscale; `entity`: denominazione, codice fiscale o partita IVA e sede facoltativa.
+     * Dati personali: si conservano con la ricevuta (10 anni, art. 2220 c.c.) e non vanno nei log.
+     */
+    recipientKind: text('recipient_kind'),
+    recipientFirstName: text('recipient_first_name'),
+    recipientLastName: text('recipient_last_name'),
+    recipientCompany: text('recipient_company'),
+    recipientTaxCode: text('recipient_tax_code'),
+    recipientEmail: text('recipient_email'),
+    recipientAddress: text('recipient_address'),
+    recipientSetAt: timestamp('recipient_set_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     uniqueIndex('receipts_order_unique').on(t.orderId),
     uniqueIndex('receipts_year_number_unique').on(t.year, t.number),
     check('receipts_number_positive', sql`${t.number} > 0`),
+    check('receipts_recipient_kind', sql`${t.recipientKind} IS NULL OR ${t.recipientKind} IN ('person', 'entity')`),
   ],
 );
 

@@ -10,7 +10,7 @@ import { revertCheckin } from '@/server/domain/checkin';
 import { deleteView, saveView } from '@/server/domain/views';
 import { confirmDraftOrder, createDraftOrder, updateDraftOrder, type ConfirmDraftInput, type UpdateDraftInput } from '@/server/domain/orders/drafts';
 import { createPaylinkFromOrder } from '@/modules/paylink/admin';
-import { sendReceipt } from '@/server/domain/receipts';
+import { getReceiptForStaff, issueReceipt } from '@/server/domain/receipts';
 import { createPaylinkOrder } from '@/modules/paylink/server';
 import { sendMessageToOrders } from '@/modules/broadcast/messages';
 import type { z } from 'zod';
@@ -45,8 +45,11 @@ export async function revertCheckinAction(checkinId: string, from: keyof typeof 
 export async function resendTicketsAction(orderId: string) {
   return runAction(PATHS, (ctx) => resendTickets(ctx, { orderId }));
 }
-export async function sendReceiptAction(orderId: string, email: string) {
-  return runAction(PATHS, (ctx) => sendReceipt(ctx, { orderId, email: email.trim() || undefined }));
+export async function getReceiptAction(orderId: string) {
+  return runAction([], (ctx) => getReceiptForStaff(ctx, orderId));
+}
+export async function issueReceiptAction(orderId: string, recipient: unknown, send: boolean) {
+  return runAction(PATHS, (ctx) => issueReceipt(ctx, { orderId, recipient, send }));
 }
 export async function moveSessionAction(orderId: string, toSessionId: string, reason: string) {
   return runAction(PATHS, (ctx) => moveSession(ctx, { orderId, toSessionId, reason: reason || null }));
