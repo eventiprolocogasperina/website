@@ -1,6 +1,6 @@
 {
-  "id": "a59c4317-969e-457e-b096-79758f71e2a5",
-  "prevId": "f5578a20-9f97-4072-bcdb-e19a73142227",
+  "id": "beb79448-3a9d-465b-9e44-43b21fa68599",
+  "prevId": "fcf8123c-0b58-4484-aa29-bd308cabb49e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6712,6 +6712,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "rendiconto_line": {
+          "name": "rendiconto_line",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -7533,6 +7539,370 @@
         "receipts_recipient_kind": {
           "name": "receipts_recipient_kind",
           "value": "\"receipts\".\"recipient_kind\" IS NULL OR \"receipts\".\"recipient_kind\" IN ('person', 'entity')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rendiconto_edition_sections": {
+      "name": "rendiconto_edition_sections",
+      "schema": "",
+      "columns": {
+        "edition_id": {
+          "name": "edition_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "section": {
+          "name": "section",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "rendiconto_edition_sections_edition_id_editions_id_fk": {
+          "name": "rendiconto_edition_sections_edition_id_editions_id_fk",
+          "tableFrom": "rendiconto_edition_sections",
+          "tableTo": "editions",
+          "columnsFrom": [
+            "edition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rendiconto_edition_sections_updated_by_users_id_fk": {
+          "name": "rendiconto_edition_sections_updated_by_users_id_fk",
+          "tableFrom": "rendiconto_edition_sections",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "rendiconto_edition_sections_edition_id_pk": {
+          "name": "rendiconto_edition_sections_edition_id_pk",
+          "columns": [
+            "edition_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "rendiconto_edition_sections_section": {
+          "name": "rendiconto_edition_sections_section",
+          "value": "\"rendiconto_edition_sections\".\"section\" IN ('A', 'B', 'C_OCC', 'C_HAB')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rendiconto_entries": {
+      "name": "rendiconto_entries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "entry_date": {
+          "name": "entry_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line": {
+          "name": "line",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account": {
+          "name": "account",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_account": {
+          "name": "to_account",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "edition_id": {
+          "name": "edition_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rendiconto_entries_date_idx": {
+          "name": "rendiconto_entries_date_idx",
+          "columns": [
+            {
+              "expression": "entry_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rendiconto_entries_edition_id_editions_id_fk": {
+          "name": "rendiconto_entries_edition_id_editions_id_fk",
+          "tableFrom": "rendiconto_entries",
+          "tableTo": "editions",
+          "columnsFrom": [
+            "edition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "rendiconto_entries_created_by_users_id_fk": {
+          "name": "rendiconto_entries_created_by_users_id_fk",
+          "tableFrom": "rendiconto_entries",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "rendiconto_entries_amount": {
+          "name": "rendiconto_entries_amount",
+          "value": "\"rendiconto_entries\".\"amount_cents\" > 0"
+        },
+        "rendiconto_entries_account": {
+          "name": "rendiconto_entries_account",
+          "value": "\"rendiconto_entries\".\"account\" IN ('cash', 'bank') AND (\"rendiconto_entries\".\"to_account\" IS NULL OR \"rendiconto_entries\".\"to_account\" IN ('cash', 'bank'))"
+        },
+        "rendiconto_entries_kind": {
+          "name": "rendiconto_entries_kind",
+          "value": "(\"rendiconto_entries\".\"line\" IS NULL) = (\"rendiconto_entries\".\"to_account\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rendiconto_years": {
+      "name": "rendiconto_years",
+      "schema": "",
+      "columns": {
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "overrides": {
+          "name": "overrides",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "comparison": {
+          "name": "comparison",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_cash_cents": {
+          "name": "opening_cash_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_bank_cents": {
+          "name": "opening_bank_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "header": {
+          "name": "header",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_on": {
+          "name": "approved_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "legal_representative": {
+          "name": "legal_representative",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "treasurer": {
+          "name": "treasurer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fundraising_notes": {
+          "name": "fundraising_notes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "rendiconto_years_updated_by_users_id_fk": {
+          "name": "rendiconto_years_updated_by_users_id_fk",
+          "tableFrom": "rendiconto_years",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "rendiconto_years_status": {
+          "name": "rendiconto_years_status",
+          "value": "\"rendiconto_years\".\"status\" IN ('draft', 'approved', 'imported')"
+        },
+        "rendiconto_years_year": {
+          "name": "rendiconto_years_year",
+          "value": "\"rendiconto_years\".\"year\" BETWEEN 2000 AND 2100"
         }
       },
       "isRLSEnabled": false

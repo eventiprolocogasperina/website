@@ -1,5 +1,5 @@
 -- Destinatario della ricevuta (persona o ente), inserito prima di creare il PDF. Solo colonne nuove, vuote.
--- Va applicata DOPO la 0024 (Modello D): con drizzle una migrazione con data più vecchia di quella già applicata viene saltata.
+-- Generata sopra la 0024 (rendiconto per cassa, PR 18): va applicata dopo la 0024. Sequenza 0000-0025 provata in locale.
 -- Rollback: ALTER TABLE "receipts" DROP CONSTRAINT "receipts_recipient_kind", DROP COLUMN "recipient_kind", DROP COLUMN "recipient_first_name",
 -- DROP COLUMN "recipient_last_name", DROP COLUMN "recipient_company", DROP COLUMN "recipient_tax_code", DROP COLUMN "recipient_email",
 -- DROP COLUMN "recipient_address", DROP COLUMN "recipient_set_at";
