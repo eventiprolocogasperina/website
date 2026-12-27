@@ -21,7 +21,7 @@ export default function WhatsAppWidget() {
   const pathname = usePathname();
   // Il widget non serve in cassa, né nel checkout e nei biglietti, dove coprirebbe la barra del totale.
   // Il ritorno anticipato sta qui, prima degli hook del pannello.
-  const hidden = ['/cashier', '/cassa', '/admin', '/scanner', '/acquista', '/i-miei-biglietti'];
+  const hidden = ['/tombola', '/cashier', '/cassa', '/admin', '/scanner', '/acquista', '/i-miei-biglietti'];
   if (hidden.some((p) => pathname?.startsWith(p))) return null;
   return <WhatsAppPanel pathname={pathname} />;
 }
