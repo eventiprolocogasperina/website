@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { associationMembers } from './soci';
 
 /*
  * Format, edizioni, date, catalogo, quote e sconti (ARCHITETTURA §5.2 e §5.3, prompt 08).
@@ -189,10 +190,16 @@ export const discountsV2 = pgTable(
     validUntil: timestamp('valid_until', { withTimezone: true }),
     appliesToProductIds: uuid('applies_to_product_ids').array().default(sql`'{}'::uuid[]`).notNull(),
     active: boolean('active').default(true).notNull(),
+    /** Codice personale di un socio (modulo member-codes): vale solo con la sua email. */
+    memberId: uuid('member_id').references(() => associationMembers.id, { onDelete: 'restrict' }),
+    /** Unità scontate al massimo per ordine (le più care tra quelle ammesse). NULL = tutte. */
+    maxUnits: integer('max_units'),
     ...timestamps,
   },
   (t) => [
     uniqueIndex('discounts_v2_code_unique').on(t.code),
+    uniqueIndex('discounts_v2_member_edition_uq').on(t.editionId, t.memberId).where(sql`member_id IS NOT NULL`),
+    check('discounts_v2_max_units', sql`${t.maxUnits} IS NULL OR ${t.maxUnits} > 0`),
     check('discounts_v2_code_upper', sql`${t.code} = upper(${t.code})`),
     check('discounts_v2_value', sql`${t.value} > 0 AND (${t.kind} <> 'percent' OR ${t.value} <= 100)`),
   ],

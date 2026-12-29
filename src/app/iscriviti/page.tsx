@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { applyMembershipAction } from '@/server/public/soci-actions';
 import { PageHero, V3Page } from '@/components/site/ui';
 
 interface FormData {
@@ -20,6 +22,8 @@ interface FormData {
   email: string;
   tipoSocio: 'ordinario' | 'sostenitore';
   quotaSostenitore: string;
+  tesseraCartacea: boolean;
+  pagamento: 'online' | 'cash';
   statuto: boolean;
   privacy: boolean;
 }
@@ -29,10 +33,12 @@ const initialForm: FormData = {
   residenza: '', provResidenza: '', cap: '', indirizzo: '', civico: '',
   codiceFiscale: '', cellulare: '', email: '',
   tipoSocio: 'ordinario', quotaSostenitore: '',
+  tesseraCartacea: false, pagamento: 'online',
   statuto: false, privacy: false,
 };
 
 export default function IscrivitiPage() {
+  const router = useRouter();
   const [form, setForm] = useState<FormData>(initialForm);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -67,19 +73,23 @@ export default function IscrivitiPage() {
     if (!validate()) return;
 
     setLoading(true);
-    try {
-      const res = await fetch('/api/subscriptions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form)
-      });
-      if (!res.ok) throw new Error("Errore durante l'invio della richiesta.");
-      setSubmitted(true);
-    } catch (err: any) {
-      setApiError(err.message || 'Qualcosa è andato storto. Riprova più tardi.');
-    } finally {
+    const res = await applyMembershipAction({
+      firstName: form.nome, lastName: form.cognome, birthPlace: form.luogoNascita, birthProvince: form.provNascita,
+      birthDate: form.dataNascita, taxCode: form.codiceFiscale, city: form.residenza, province: form.provResidenza,
+      postalCode: form.cap, address: form.indirizzo, streetNumber: form.civico, phone: form.cellulare, email: form.email,
+      memberType: form.tipoSocio, extraEuro: form.tipoSocio === 'sostenitore' && form.quotaSostenitore ? Number(form.quotaSostenitore) : null,
+      wantsPaperCard: form.tesseraCartacea, payment: form.pagamento, statute: form.statuto as true, privacy: form.privacy as true,
+    });
+    if (!res.ok) {
       setLoading(false);
+      setApiError(res.error);
+      return;
     }
+    // Carta: pagina che porta a Nexi; contanti: area soci con le istruzioni.
+    if (res.data.cash) {
+      setSubmitted(true);
+      router.push(`/soci/${res.data.token}?esito=contanti`);
+    } else window.location.assign(`/soci/${res.data.token}/paga`);
   };
 
   const year = new Date().getFullYear();
@@ -100,7 +110,7 @@ export default function IscrivitiPage() {
         eyebrow={`Anno ${year}`}
         title="Richiesta di"
         accent="iscrizione."
-        lede="Modulo di richiesta di iscrizione all'Associazione Pro Loco di Gasperina APS. L'iscrizione è effettiva al momento dell'accettazione da parte del Consiglio Direttivo."
+        lede="Modulo di richiesta di iscrizione all'Associazione Pro Loco di Gasperina APS. La quota si versa con la domanda; l'iscrizione è effettiva quando il Consiglio Direttivo la accoglie."
       />
 
       <section className="panel p-white">
@@ -109,9 +119,9 @@ export default function IscrivitiPage() {
             <div className="vcard" role="status">
               <h2 className="h2" style={{ fontSize: 'clamp(34px,3.4vw,48px)' }}>Richiesta inviata.</h2>
               <p style={{ marginTop: 16 }}>
-                Grazie <strong>{form.nome} {form.cognome}</strong>! Riceverai una email di conferma all&apos;indirizzo <strong>{form.email}</strong>.
+                Grazie <strong>{form.nome} {form.cognome}</strong>! Ti stiamo portando alla tua area soci…
               </p>
-              <p>L&apos;iscrizione si intende effettiva al momento della comunicazione dell&apos;accettazione da parte del Consiglio Direttivo, che ti contatterà quanto prima con i dettagli per il pagamento della quota associativa e il numero tessera.</p>
+              
             </div>
           ) : (
             <form className="form" onSubmit={handleSubmit} noValidate>
@@ -154,6 +164,24 @@ export default function IscrivitiPage() {
               </fieldset>
 
               <fieldset>
+                <legend>Quota e tessera</legend>
+                <div className="choice full">
+                  <label className={form.pagamento === 'online' ? 'sel' : undefined}>
+                    <span><input type="radio" name="pagamento" checked={form.pagamento === 'online'} onChange={() => setForm(f => ({ ...f, pagamento: 'online' }))} /> <b>Pago ora con carta</b></span>
+                    <span className="muted" style={{ marginTop: 6 }}>Pagamento sicuro Nexi. Se la domanda non viene accolta, la quota ti viene restituita.</span>
+                  </label>
+                  <label className={form.pagamento === 'cash' ? 'sel' : undefined}>
+                    <span><input type="radio" name="pagamento" checked={form.pagamento === 'cash'} onChange={() => setForm(f => ({ ...f, pagamento: 'cash' }))} /> <b>Pago in contanti</b></span>
+                    <span className="muted" style={{ marginTop: 6 }}>Alla segreteria della Pro Loco: la domanda viene valutata dopo il pagamento.</span>
+                  </label>
+                </div>
+                <label className="check full">
+                  <input type="checkbox" checked={form.tesseraCartacea} onChange={handleChange('tesseraCartacea')} />
+                  <span>Voglio anche la tessera UNPLI cartacea (oltre a quella digitale nell&apos;area soci)</span>
+                </label>
+              </fieldset>
+
+              <fieldset>
                 <legend>Dichiarazioni e consensi</legend>
                 <p className="muted full" style={{ fontSize: 14.5, margin: 0 }}>
                   Presa visione dello Statuto dell&apos;Associazione Pro Loco di Gasperina APS, accettato integralmente in ogni sua parte e tenuto conto, in particolare, delle finalità dell&apos;Associazione (art. 2) nella volontà di voler contribuire attivamente alla loro realizzazione, chiede di aderire all&apos;Associazione.
@@ -176,7 +204,7 @@ export default function IscrivitiPage() {
               {apiError && <p className="err full" role="alert">{apiError}</p>}
               <div className="full actions" style={{ marginTop: 8 }}>
                 <button className="vbtn vbtn-gold" type="submit" disabled={loading} style={{ cursor: 'pointer', opacity: loading ? 0.7 : 1 }}>
-                  {loading ? 'Invio in corso…' : 'Invia richiesta di iscrizione'}
+                  {loading ? 'Invio in corso…' : form.pagamento === 'online' ? 'Invia e paga la quota' : 'Invia la domanda'}
                 </button>
               </div>
               <p className="muted full" style={{ fontSize: 13.5, margin: 0 }}>
@@ -189,9 +217,9 @@ export default function IscrivitiPage() {
             <div className="vcard" style={{ background: 'var(--blue-xl)', borderColor: 'var(--blue-xl)' }}>
               <h3 className="h3">Come funziona</h3>
               <ol style={{ paddingLeft: 20, margin: '12px 0 0', lineHeight: 1.8 }}>
-                <li>Compili e invii il modulo.</li>
-                <li>Il Consiglio Direttivo valuta la richiesta.</li>
-                <li>Ricevi la conferma e la tessera UNPLI.</li>
+                <li>Compili il modulo e versi la quota, con carta o in contanti.</li>
+                <li>Il Consiglio Direttivo valuta la richiesta (se non la accoglie, la quota ti viene restituita).</li>
+                <li>Ricevi il numero di socio e trovi la tessera digitale nella tua area soci.</li>
               </ol>
             </div>
             <div className="vcard">
@@ -202,6 +230,11 @@ export default function IscrivitiPage() {
               <h3 className="h3">Informativa</h3>
               <p style={{ fontSize: 14.5 }}>I dati sono trattati per finalità associative e possono essere comunicati solo alle Pro Loco aderenti UNPLI e alle sue strutture.</p>
               <Link href="/privacy" style={{ fontWeight: 700, color: 'var(--blue)' }}>Informativa completa →</Link>
+            </div>
+            <div className="vcard">
+              <h3 className="h3">Sei già socio?</h3>
+              <p style={{ fontSize: 14.5 }}>Tessera, ricevute, rinnovo e codici sconto sono nella tua area soci.</p>
+              <Link href="/soci" style={{ fontWeight: 700, color: 'var(--blue)' }}>Entra nell&apos;area soci →</Link>
             </div>
           </aside>
         </div>

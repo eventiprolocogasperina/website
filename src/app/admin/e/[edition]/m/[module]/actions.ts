@@ -5,6 +5,7 @@ import { previewWhatsappBroadcast, sendWhatsappBroadcast } from '@/modules/broad
 import { postponeSession } from '@/modules/postponement/server';
 import type { WaitlistStatus } from '@/modules/waitlist/rules';
 import { updateWaitlistEntry } from '@/modules/waitlist/server';
+import { sendMemberCodes, syncMemberCodes } from '@/modules/member-codes/server';
 import { runAction } from '@/server/admin/run-action';
 
 export async function postponeSessionAction(edition: string, input: { editionId: string; sessionId: string; toSessionId: string; reason: string | null }) {
@@ -37,4 +38,12 @@ export async function sendThankYouTestAction(input: ThankYou) {
 
 export async function sendThankYouBatchAction(edition: string, input: ThankYou & { expectedRecipients?: number }) {
   return runAction([`/admin/e/${edition}/m/broadcast`], (ctx) => sendThankYouBatch(ctx, input));
+}
+
+export async function syncMemberCodesAction(edition: string) {
+  return runAction([`/admin/e/${edition}/m/member-codes`], (ctx) => syncMemberCodes(ctx, edition));
+}
+
+export async function sendMemberCodesAction(edition: string) {
+  return runAction([], (ctx) => sendMemberCodes(ctx, edition));
 }

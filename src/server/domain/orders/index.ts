@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can, type Permission } from '@/server/auth/permissions';
 import { getDb, withTransaction, type Tx } from '@/server/db/client';
-import { attendeeAnswers, customers, discountsV2, editions, orderLines, ordersV2, payments, products, refundsV2, sessions, ticketsV2 } from '@/server/db/schema';
+import { associationMembers, attendeeAnswers, customers, discountsV2, editions, orderLines, ordersV2, payments, products, refundsV2, sessions, ticketsV2 } from '@/server/db/schema';
 import { audit } from '@/server/domain/audit';
 import { upsertByEmail, CustomerInput } from '@/server/domain/customers';
 import { DomainError } from '@/server/domain/errors';
@@ -152,6 +152,13 @@ async function findByIdempotencyKey(db: Tx | ReturnType<typeof getDb>, key: stri
   return toResult(existing, false);
 }
 
+/** Un codice socio vale solo per lui: stessa email del libro soci e iscrizione ancora attiva. */
+async function assertMemberCodeOwner(tx: Tx, memberId: string, email: string | null) {
+  const [m] = await tx.select({ email: associationMembers.email, status: associationMembers.status }).from(associationMembers).where(eq(associationMembers.id, memberId));
+  if (!m || m.status !== 'admitted') throw new DomainError('DISCOUNT_INVALID', { message: 'Il codice socio non è più valido.' });
+  if (!email || email.trim().toLowerCase() !== m.email) throw new DomainError('DISCOUNT_INVALID', { message: 'Questo codice è personale: vale solo con l’email del socio a cui è stato dato.' });
+}
+
 /**
  * Crea un ordine (§5.4), tutto in una transazione:
  * prezzi calcolati dal server, posti controllati con le quote bloccate, ordine, righe, biglietti e risposte.
@@ -207,6 +214,7 @@ async function createOrderTx(tx: Tx, ctx: Ctx, data: z.output<typeof CreateOrder
   if (data.discountCode) {
     [discount] = await tx.select().from(discountsV2).where(eq(discountsV2.code, data.discountCode)).for('update');
     if (!discount) throw new DomainError('DISCOUNT_INVALID');
+    if (discount.memberId) await assertMemberCodeOwner(tx, discount.memberId, data.customer?.email ?? null);
   }
 
   const priced = priceCart({

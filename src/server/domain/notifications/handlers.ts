@@ -4,7 +4,7 @@ import { getDb } from '@/server/db/client';
 import { cashSessions, editions, ordersV2, ticketsV2 } from '@/server/db/schema';
 import { on, registerOnce } from '@/server/domain/events';
 import { alertChatId, telegramClient } from '@/server/integrations/telegram';
-import { amountMismatchMessage, orderPaidMessage, paymentFailedMessage, refundRequestedMessage, zReportMessage } from './messages';
+import { amountMismatchMessage, membershipMessage, orderPaidMessage, paymentFailedMessage, refundRequestedMessage, zReportMessage } from './messages';
 import { capacityAlerts } from './reports';
 import { isNotificationOn, type NotificationType } from './settings';
 
@@ -45,6 +45,13 @@ registerOnce('telegram-notifications', () => {
   });
   on('payment.failed', (event) => notify(event.edition, 'paymentProblem', (edition) => paymentFailedMessage({ ...event, edition })));
   on('payment.amount_mismatch', (event) => notify(event.edition, 'paymentProblem', (edition) => amountMismatchMessage({ ...event, edition })));
+  // Soci: non legati a un'edizione, quindi sempre attive.
+  on('membership.fee_paid', async (event) => {
+    await telegramClient().sendMessage(await alertChatId(), membershipMessage({ code: event.code, totalCents: event.totalCents, kind: event.application ? 'application' : 'renewal' }));
+  });
+  on('membership.cash_application', async (event) => {
+    await telegramClient().sendMessage(await alertChatId(), membershipMessage({ ...event, kind: 'cash_application' }));
+  });
   on('refund.requested', (event) => notify(event.edition, 'refundRequested', (edition) => refundRequestedMessage({ ...event, edition })));
   // Ogni chiusura Z: incasso del turno e differenza di cassa, con un avviso evidente se i conti non tornano.
   on('cash.session_closed', (event) =>

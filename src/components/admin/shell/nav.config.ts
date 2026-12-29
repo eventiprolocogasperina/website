@@ -7,6 +7,7 @@ import {
   ChefHat,
   CloudRain,
   Hourglass,
+  TicketPercent,
   Link2,
   Map as MapIcon,
   Megaphone,
@@ -133,6 +134,7 @@ const MODULE_ICONS: Record<NonNullable<NonNullable<EditionModuleDef['admin']>['n
   palette: Palette,
   cloud: CloudRain,
   hourglass: Hourglass,
+  ticket: TicketPercent,
 };
 
 const MODULE_NAV = Object.fromEntries(

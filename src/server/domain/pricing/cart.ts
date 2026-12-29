@@ -36,6 +36,8 @@ export type PricingDiscount = {
   validUntil: Date | null;
   appliesToProductIds: string[];
   active: boolean;
+  /** Unità scontate al massimo (le più care tra quelle ammesse), es. 1 per i codici soci. NULL = tutte. */
+  maxUnits?: number | null;
 };
 
 /** `unitPriceCents` vale solo per un prodotto `openPrice` in cassa: per tutti gli altri il prezzo è del catalogo. */
@@ -64,6 +66,25 @@ const invalid = (message: string) => new DomainError('VALIDATION', { message });
 /** true se il canale può vendere il prodotto. Dall'admin si può vendere tutto il catalogo. */
 export function channelAllows(product: Pick<PricingProduct, 'channels'>, channel: OrderChannel): boolean {
   return channel === 'admin' || product.channels.includes(channel);
+}
+
+/**
+ * Importo su cui si calcola lo sconto, riga per riga: i prodotti ammessi e, con `maxUnits`, solo le
+ * unità più care fino a quel numero (un codice socio sconta un solo biglietto).
+ */
+export function eligibleCents(lines: Array<Pick<PricedLine, 'productId' | 'quantity' | 'unitPriceCents' | 'totalCents'>>, discount: Pick<PricingDiscount, 'appliesToProductIds' | 'maxUnits'>): number[] {
+  const allowed = (l: { productId: string }) => discount.appliesToProductIds.length === 0 || discount.appliesToProductIds.includes(l.productId);
+  if (discount.maxUnits == null) return lines.map((l) => (allowed(l) ? l.totalCents : 0));
+  const out = lines.map(() => 0);
+  let left = discount.maxUnits;
+  const order = lines.map((l, i) => i).filter((i) => allowed(lines[i])).sort((a, b) => lines[b].unitPriceCents - lines[a].unitPriceCents);
+  for (const i of order) {
+    if (left <= 0) break;
+    const units = Math.min(left, lines[i].quantity);
+    out[i] = units * lines[i].unitPriceCents;
+    left -= units;
+  }
+  return out;
 }
 
 /** Il motivo per cui uno sconto non vale ora su questa edizione, o null se vale. */
@@ -175,7 +196,7 @@ export function priceCart(input: {
     if (channel === 'invite') throw new DomainError('DISCOUNT_INVALID', { message: 'Gli inviti non usano codici sconto.' });
     const problem = discountProblem(discount, input.editionId, now);
     if (problem) throw new DomainError('DISCOUNT_INVALID', { message: `Il codice sconto è ${problem}.` });
-    const eligible = lines.map((l) => (discount.appliesToProductIds.length === 0 || discount.appliesToProductIds.includes(l.productId) ? l.totalCents : 0));
+    const eligible = eligibleCents(lines, discount);
     const base = eligible.reduce((a, b) => a + b, 0);
     if (base === 0) throw new DomainError('DISCOUNT_INVALID', { message: 'Il codice sconto non vale per questi prodotti.' });
     discountCents = Math.min(base, discount.kind === 'percent' ? Math.round((base * Math.min(discount.value, 100)) / 100) : discount.value);
