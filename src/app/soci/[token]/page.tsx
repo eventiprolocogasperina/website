@@ -202,6 +202,11 @@ export default async function MemberAreaPage({ params, searchParams }: { params:
                 ) : (
                   <p className="muted">Qui trovi avvisi, convocazioni delle assemblee, verbali, rendiconti e lo statuto.</p>
                 )}
+                <p style={{ margin: '12px 0 0' }}>
+                  <a href="/documenti/statuto-pro-loco-gasperina.pdf" target="_blank" rel="noopener" style={{ fontWeight: 700, color: 'var(--blue)' }}>
+                    Leggi lo statuto (PDF)
+                  </a>
+                </p>
               </div>
             )}
 
