@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     for (const order of orders) {
       try {
         await resend.emails.send({
-          from: 'Pro Loco Gasperina <segreteria@prolocogasperina.it>',
+          from: 'Pro Loco Gasperina <info@prolocogasperina.it>',
           to: order.buyerEmail,
           subject: 'Grazie per aver partecipato!',
           react: React.createElement(ThankYouEmailDocument, {

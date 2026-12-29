@@ -1,11 +1,11 @@
 // Veste grafica unica delle email (29-12-2026): intestazione blu con logo, filo oro, riquadro bianco,
 // box evidenziati e piè di pagina con i dati dell'associazione. Funzioni pure: il testo arriva già escapato.
 
-export const FROM_ADDRESS = 'Pro Loco Gasperina <segreteria@prolocogasperina.it>';
+export const FROM_ADDRESS = 'Pro Loco Gasperina <info@prolocogasperina.it>';
 /** Mittenti per argomento: l'indirizzo deve essere una casella vera, perché le risposte arrivano lì. */
-export const SENDERS = { segreteria: 'segreteria@prolocogasperina.it', iscrizioni: 'iscrizioni@prolocogasperina.it' } as const;
+export const SENDERS = { info: 'info@prolocogasperina.it', iscrizioni: 'iscrizioni@prolocogasperina.it' } as const;
 export type Sender = keyof typeof SENDERS;
-export const fromFor = (sender: Sender = 'segreteria') => `Pro Loco Gasperina <${SENDERS[sender]}>`;
+export const fromFor = (sender: Sender = 'info') => `Pro Loco Gasperina <${SENDERS[sender]}>`;
 export const BRAND_BLUE = '#1b4baa';
 export const BRAND_GOLD = '#e8be50';
 
@@ -39,7 +39,7 @@ export function boxHtml(opts: { label?: string; big?: string; rows?: Array<[stri
 }
 
 /** Email completa: `content` è HTML già sicuro. */
-export function brandShell({ title, content, preheader, accent = BRAND_BLUE, note, sender = 'segreteria' }: { title: string; content: string; preheader?: string; accent?: string; note?: string; sender?: Sender }): string {
+export function brandShell({ title, content, preheader, accent = BRAND_BLUE, note, sender = 'info' }: { title: string; content: string; preheader?: string; accent?: string; note?: string; sender?: Sender }): string {
   const contact = SENDERS[sender];
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#eef1f6;font-family:${FONT};color:#1c2130;-webkit-text-size-adjust:100%">

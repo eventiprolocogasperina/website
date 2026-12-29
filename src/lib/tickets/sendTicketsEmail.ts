@@ -98,7 +98,7 @@ export async function sendTicketsEmail(order: OrderWithTickets): Promise<void> {
 
     const timeLabel = parsedNotes.dayKey === '24' ? 'ore 11:00 - 17:00' : 'ore 10:30';
     const { error } = await resend.emails.send({
-      from: 'Pro Loco Gasperina <segreteria@prolocogasperina.it>',
+      from: 'Pro Loco Gasperina <info@prolocogasperina.it>',
       to: order.buyerEmail,
       replyTo: 'info@prolocogasperina.it',
       subject: `🎃 I tuoi biglietti - Zuccaland 2026 · ${dayLabel} (${timeLabel}) - Ord. #${orderRef}`,
@@ -132,7 +132,7 @@ export async function sendTicketsEmail(order: OrderWithTickets): Promise<void> {
 
   // ─── Assaggia & Passeggia Email ────────────────────────────────────────────
   const { error } = await resend.emails.send({
-    from: 'Pro Loco Gasperina <segreteria@prolocogasperina.it>',
+    from: 'Pro Loco Gasperina <info@prolocogasperina.it>',
     to: order.buyerEmail,
     replyTo: 'info@prolocogasperina.it',
     subject: `🎟 Ricevuta di prenotazione - Assaggia & Passeggia - Ord. #${orderRef}`,

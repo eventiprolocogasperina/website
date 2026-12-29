@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 
     const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy_key');
     const { error } = await resend.emails.send({
-      from: 'Pro Loco Gasperina <segreteria@prolocogasperina.it>',
+      from: 'Pro Loco Gasperina <info@prolocogasperina.it>',
       to: CONTACT_INBOX,
       replyTo: email,
       subject: `Dal sito: ${oggetto}`,

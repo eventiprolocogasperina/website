@@ -83,7 +83,7 @@ export function OrderConfirmationEmail(p: OrderConfirmationProps) {
             </Text>
             <Hr style={{ borderColor: '#e5e7eb', margin: '16px 0 10px' }} />
             <Text style={{ fontSize: 12, color: '#6b7280', margin: 0, lineHeight: 1.6 }}>
-              <strong style={{ color: '#374151' }}>Pro Loco Gasperina APS</strong> · Via Raffaele Milano snc, 88060 Gasperina (CZ) · C.F. 99330790793 · prolocogasperina.it · segreteria@prolocogasperina.it
+              <strong style={{ color: '#374151' }}>Pro Loco Gasperina APS</strong> · Via Raffaele Milano snc, 88060 Gasperina (CZ) · C.F. 99330790793 · prolocogasperina.it · info@prolocogasperina.it
             </Text>
           </Section>
         </Container>
