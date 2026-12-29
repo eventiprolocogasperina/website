@@ -197,7 +197,8 @@ async function afterCashApplication(started: PaymentStart, email: string, firstN
       actionEmail({
         to: email,
         subject: 'Domanda d’iscrizione registrata',
-        intro: `Ciao ${firstName}, abbiamo registrato la tua domanda d’iscrizione. Per completarla versa la quota di ${formatMoney(started.totalCents)} in contanti alla segreteria della Pro Loco (codice ${started.code}): dopo il pagamento il Consiglio direttivo valuterà la domanda.`,
+        intro: `Ciao ${firstName}, abbiamo registrato la tua domanda d’iscrizione. Per completarla versa la quota in contanti alla segreteria della Pro Loco: dopo il pagamento il Consiglio direttivo valuterà la domanda.`,
+        details: [['Codice', started.code], ['Quota da versare', formatMoney(started.totalCents)]],
         button: 'Apri la tua area soci',
         url: `${siteUrl()}/soci/${started.token}`,
         outro: 'Dall’area soci puoi anche pagare online con carta, se preferisci.',
@@ -689,7 +690,8 @@ export async function admitMember(ctx: Ctx, input: { id: string; notify: boolean
       actionEmail({
         to: m.email,
         subject: 'Benvenuto nella Pro Loco Gasperina',
-        intro: `Ciao ${m.firstName}, il Consiglio direttivo ha accolto la tua domanda: ora sei socio con il numero ${m.number}. Nell’area soci trovi la tessera digitale, la ricevuta della quota e, quando ci sono, i tuoi codici sconto per gli eventi.`,
+        intro: `Ciao ${m.firstName}, il Consiglio direttivo ha accolto la tua domanda: benvenuto nella Pro Loco Gasperina! Nell’area soci trovi la tessera digitale, la ricevuta della quota e, quando ci sono, i tuoi codici sconto per gli eventi.`,
+        highlight: { label: 'Numero di tessera', value: String(m.number).padStart(4, '0') },
         button: 'Apri la tua area soci',
         url: `${siteUrl()}/soci/${m.accessToken}`,
         outro: m.wantsPaperCard ? 'Ti faremo sapere quando la tessera UNPLI cartacea è pronta.' : 'Il link è personale: non inoltrarlo.',

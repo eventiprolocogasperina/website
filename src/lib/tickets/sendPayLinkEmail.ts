@@ -387,7 +387,7 @@ export async function sendPayLinkEmail(
   }
 
   const { error } = await resend.emails.send({
-    from: 'Pro Loco Gasperina <biglietti@prolocogasperina.it>',
+    from: 'Pro Loco Gasperina <segreteria@prolocogasperina.it>',
     to: order.buyerEmail,
     replyTo: 'info@prolocogasperina.it',
     subject: `${eventEmoji} Link di Pagamento per ${eventTitle} (Ord. #${orderRef})`,
