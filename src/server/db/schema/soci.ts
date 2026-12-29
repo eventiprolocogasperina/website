@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { editions } from './catalog';
 
 /*
  * Soci dell'associazione (area soci, 29-12-2026). Una riga per persona: è anche il libro soci
@@ -49,6 +50,9 @@ export const associationMembers = pgTable(
     /** Richiesta di recesso fatta dall'area soci, da confermare in admin. */
     withdrawalRequestedAt: timestamp('withdrawal_requested_at', { withTimezone: true }),
     notes: text('notes'),
+    /** Preferenze del socio per le comunicazioni ai soci (le email di servizio partono comunque). */
+    notifyEmail: boolean('notify_email').default(true).notNull(),
+    notifyWhatsapp: boolean('notify_whatsapp').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -106,4 +110,90 @@ export const membershipFees = pgTable(
     index('membership_fees_status_idx').on(t.status),
     check('membership_fees_total', sql`${t.totalCents} = ${t.baseCents} + ${t.extraCents} AND ${t.baseCents} >= 0 AND ${t.extraCents} >= 0`),
   ],
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * Codici di accesso all'area soci (6 cifre via email, 10 minuti, 5 tentativi). Si salva solo l'hash.
+ * Con il codice giusto il browser riceve un cookie firmato con l'email: vede tutti i soci di quell'email.
+ */
+export const memberLoginCodes = pgTable(
+  'member_login_codes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull(),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    attempts: integer('attempts').default(0).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('member_login_codes_email_idx').on(t.email, t.createdAt)],
+);
+
+/**
+ * Bacheca dei soci: avvisi, convocazioni d'assemblea, verbali, rendiconti, statuto e altri documenti.
+ * Il file (PDF) sta nel database e si scarica solo dall'area soci o dall'admin: niente link pubblici.
+ */
+export const memberBoardKind = pgEnum('member_board_kind', ['notice', 'meeting', 'minutes', 'report', 'statute', 'document']);
+
+export const memberBoard = pgTable(
+  'member_board',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: memberBoardKind('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body'),
+    /** Assemblea: data, ora e luogo. */
+    meetingAt: timestamp('meeting_at', { withTimezone: true }),
+    location: text('location'),
+    fileName: text('file_name'),
+    fileType: text('file_type'),
+    fileSize: integer('file_size'),
+    fileData: bytea('file_data'),
+    /** NULL = bozza, non visibile ai soci. */
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('member_board_published_idx').on(t.publishedAt), check('member_board_file_size', sql`${t.fileSize} IS NULL OR ${t.fileSize} <= 5242880`)],
+);
+
+/** Risposta del socio a una convocazione: presente, delega (a chi) o assente. */
+export const memberMeetingReplies = pgTable(
+  'member_meeting_replies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => memberBoard.id, { onDelete: 'cascade' }),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => associationMembers.id, { onDelete: 'restrict' }),
+    reply: text('reply').notNull(),
+    delegateTo: text('delegate_to'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('member_meeting_replies_uq').on(t.postId, t.memberId), check('member_meeting_replies_reply', sql`${t.reply} IN ('present', 'delegate', 'absent')`)],
+);
+
+/** Disponibilità del socio come volontario per un'edizione: date e compiti preferiti. */
+export const memberVolunteers = pgTable(
+  'member_volunteers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => associationMembers.id, { onDelete: 'restrict' }),
+    editionId: uuid('edition_id')
+      .notNull()
+      .references(() => editions.id, { onDelete: 'cascade' }),
+    sessionIds: uuid('session_ids').array().default(sql`'{}'::uuid[]`).notNull(),
+    tasks: text('tasks').array().default(sql`'{}'::text[]`).notNull(),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('member_volunteers_uq').on(t.memberId, t.editionId), index('member_volunteers_edition_idx').on(t.editionId)],
 );

@@ -6,7 +6,9 @@ import { WaitlistForm } from '@/components/public/checkout/WaitlistForm';
 import { EventPageShell } from '@/components/public/EventPageShell';
 import { PopIn } from '@/components/public/motion';
 import { editionTheme } from '@/lib/edition-theme';
+import { formatDateTime } from '@/lib/dates';
 import { getCheckout, type CheckoutView } from '@/server/domain/checkout';
+import { memberPresaleUntil } from '@/server/domain/soci/area';
 import { CheckoutClient } from './CheckoutClient';
 
 type Props = { params: Promise<{ edition: string }> };
@@ -30,8 +32,21 @@ export default async function CheckoutPage({ params }: Props) {
   const view = await getCheckout((await params).edition);
   if (!view) notFound();
   const look = closedLook(view);
+  const presale = view.selling ? await memberPresaleUntil(view.edition.id) : null;
   return (
     <EventPageShell edition={view.edition}>
+      {presale && (
+        <div role="status" className={`${card} mx-auto mb-4 max-w-3xl border-2 border-[var(--ev-border)] bg-white p-4 text-center`}>
+          <p className="text-pub-base font-semibold text-[var(--ev-ink)]">Prevendita riservata ai soci fino al {formatDateTime(presale)}</p>
+          <p className="mt-1 text-pub-sm text-fg">
+            Compra con l’email con cui sei iscritto. Non sei socio?{' '}
+            <Link href="/iscriviti" className="font-semibold underline">
+              Iscriviti
+            </Link>{' '}
+            o torna quando la vendita si apre a tutti.
+          </p>
+        </div>
+      )}
       {view.selling ? (
         <CheckoutClient view={view} />
       ) : (

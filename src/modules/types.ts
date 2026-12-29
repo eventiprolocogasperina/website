@@ -17,7 +17,8 @@ export type ModuleKey =
   | 'paylink'
   | 'broadcast'
   | 'waitlist'
-  | 'member-codes';
+  | 'member-codes'
+  | 'member-presale';
 
 /** Voce sotto "Moduli" nella scheda edizione: la pagina è /admin/e/<edizione>/m/<key>. */
 export type AdminNavItem = { label: string; icon: 'send' | 'camera' | 'star' | 'link' | 'megaphone' | 'map' | 'chef' | 'palette' | 'cloud' | 'hourglass' | 'ticket'; permission: Permission; badge?: 'photos' };
