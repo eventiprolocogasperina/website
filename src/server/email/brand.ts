@@ -2,6 +2,10 @@
 // box evidenziati e piè di pagina con i dati dell'associazione. Funzioni pure: il testo arriva già escapato.
 
 export const FROM_ADDRESS = 'Pro Loco Gasperina <segreteria@prolocogasperina.it>';
+/** Mittenti per argomento: l'indirizzo deve essere una casella vera, perché le risposte arrivano lì. */
+export const SENDERS = { segreteria: 'segreteria@prolocogasperina.it', iscrizioni: 'iscrizioni@prolocogasperina.it' } as const;
+export type Sender = keyof typeof SENDERS;
+export const fromFor = (sender: Sender = 'segreteria') => `Pro Loco Gasperina <${SENDERS[sender]}>`;
 export const BRAND_BLUE = '#1b4baa';
 export const BRAND_GOLD = '#e8be50';
 
@@ -35,7 +39,8 @@ export function boxHtml(opts: { label?: string; big?: string; rows?: Array<[stri
 }
 
 /** Email completa: `content` è HTML già sicuro. */
-export function brandShell({ title, content, preheader, accent = BRAND_BLUE, note }: { title: string; content: string; preheader?: string; accent?: string; note?: string }): string {
+export function brandShell({ title, content, preheader, accent = BRAND_BLUE, note, sender = 'segreteria' }: { title: string; content: string; preheader?: string; accent?: string; note?: string; sender?: Sender }): string {
+  const contact = SENDERS[sender];
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#eef1f6;font-family:${FONT};color:#1c2130;-webkit-text-size-adjust:100%">
 ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</div>` : ''}
@@ -54,7 +59,7 @@ ${note ? `<p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:#6b7280"
 </td></tr>
 <tr><td style="padding:20px 28px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e7eb"><tr><td style="padding-top:14px;font-size:12px;line-height:1.6;color:#6b7280">
 <strong style="color:#374151">Pro Loco Gasperina APS</strong> · Via Raffaele Milano snc, 88060 Gasperina (CZ) · C.F. 99330790793<br>
-<a href="${base()}" style="color:${accent};text-decoration:none;font-weight:600">prolocogasperina.it</a> · <a href="mailto:segreteria@prolocogasperina.it" style="color:${accent};text-decoration:none">segreteria@prolocogasperina.it</a> · per qualsiasi domanda rispondi a questa email.
+<a href="${base()}" style="color:${accent};text-decoration:none;font-weight:600">prolocogasperina.it</a> · <a href="mailto:${contact}" style="color:${accent};text-decoration:none">${contact}</a> · per qualsiasi domanda rispondi a questa email.
 </td></tr></table></td></tr>
 </table></td></tr></table></body></html>`;
 }

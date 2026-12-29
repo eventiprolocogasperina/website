@@ -134,6 +134,7 @@ export async function notifyMembersOfPost(ctx: Ctx, id: string): Promise<{ sent:
   for (const m of members) {
     const ok = await sendLoggedEmail(
       actionEmail({
+        sender: 'iscrizioni',
         to: m.email,
         subject: `${BOARD_KINDS[p.kind]}: ${p.title}`,
         intro: `Ciao ${m.first}, nella bacheca dei soci c’è una novità: ${p.title}.${when ? ` L’assemblea è ${when}${p.location ? `, ${p.location}` : ''}.` : ''}${p.kind === 'meeting' ? ' Dall’area soci puoi dirci se ci sarai o dare la delega.' : ''}`,

@@ -123,6 +123,7 @@ export async function sendMemberCodes(ctx: Ctx, slug: string): Promise<{ sent: n
     const off = r.kind === 'percent' ? `${r.value}%` : formatMoney(r.value);
     const ok = await sendLoggedEmail(
       actionEmail({
+        sender: 'iscrizioni',
         to: r.email,
         subject: `Il tuo codice socio per ${edition.title}`,
         intro: `Ciao ${r.first}, da socio hai uno sconto di ${off} su un biglietto per ${edition.title}. Il tuo codice è ${r.code}: vale una volta e solo acquistando con questa email.`,

@@ -76,6 +76,7 @@ export async function requestLoginCode(emailInput: string, now = new Date()): Pr
   await db().insert(memberLoginCodes).values({ email, codeHash: hashCode(email, code), expiresAt: new Date(now.getTime() + 10 * 60_000) });
   await sendLoggedEmail(
     actionEmail({
+      sender: 'iscrizioni',
       to: email,
       subject: `${code} è il tuo codice per l’area soci`,
       intro: 'Ecco il codice per entrare nell’area soci. Scrivilo nella pagina da cui l’hai chiesto: vale 10 minuti.',

@@ -195,6 +195,7 @@ async function afterCashApplication(started: PaymentStart, email: string, firstN
   try {
     await sendLoggedEmail(
       actionEmail({
+        sender: 'iscrizioni',
         to: email,
         subject: 'Domanda d’iscrizione registrata',
         intro: `Ciao ${firstName}, abbiamo registrato la tua domanda d’iscrizione. Per completarla versa la quota in contanti alla segreteria della Pro Loco: dopo il pagamento il Consiglio direttivo valuterà la domanda.`,
@@ -310,6 +311,7 @@ async function afterPayment(effect: PaidEffect) {
     if (effect.becameApplication) {
       await sendLoggedEmail(
         actionEmail({
+          sender: 'iscrizioni',
           to: m.email,
           subject: 'Domanda d’iscrizione ricevuta',
           intro: `Ciao ${m.firstName}, abbiamo ricevuto la tua domanda d’iscrizione alla Pro Loco Gasperina e la quota di ${formatMoney(fee.totalCents)} per il ${fee.year}. Il Consiglio direttivo la valuterà a breve: ti scriveremo l’esito. Se la domanda non venisse accolta, la quota ti verrà restituita.`,
@@ -337,6 +339,7 @@ async function afterPayment(effect: PaidEffect) {
         quotaSostenitore: fee.extraCents ? String(fee.extraCents / 100) : '',
       });
       const notice = actionEmail({
+        sender: 'iscrizioni',
         to: ASSOCIATION_INBOX,
         subject: `Nuova domanda d’iscrizione ${fee.code}`,
         intro: `${m.firstName} ${m.lastName} ha chiesto l’iscrizione come socio ${m.memberType} e ha pagato la quota di ${formatMoney(fee.totalCents)}. In allegato la domanda.${m.wantsPaperCard ? ' Ha chiesto anche la tessera UNPLI cartacea.' : ''}`,
@@ -348,6 +351,7 @@ async function afterPayment(effect: PaidEffect) {
     } else {
       await sendLoggedEmail(
         actionEmail({
+          sender: 'iscrizioni',
           to: m.email,
           subject: `Quota ${fee.year} ricevuta`,
           intro: `Grazie ${m.firstName}, abbiamo ricevuto la quota associativa di ${formatMoney(fee.totalCents)} per il ${fee.year}.`,
@@ -373,6 +377,7 @@ export async function sendAccessLink(emailInput: string): Promise<void> {
   for (const r of rows) {
     await sendLoggedEmail(
       actionEmail({
+        sender: 'iscrizioni',
         to: email,
         subject: 'Il link alla tua area soci',
         intro: `Ecco il link personale all’area soci di ${r.firstName} ${r.lastName}.`,
@@ -688,6 +693,7 @@ export async function admitMember(ctx: Ctx, input: { id: string; notify: boolean
   if (input.notify) {
     await sendLoggedEmail(
       actionEmail({
+        sender: 'iscrizioni',
         to: m.email,
         subject: 'Benvenuto nella Pro Loco Gasperina',
         intro: `Ciao ${m.firstName}, il Consiglio direttivo ha accolto la tua domanda: benvenuto nella Pro Loco Gasperina! Nell’area soci trovi la tessera digitale, la ricevuta della quota e, quando ci sono, i tuoi codici sconto per gli eventi.`,
@@ -720,6 +726,7 @@ export async function rejectMember(ctx: Ctx, input: z.input<typeof RejectInput>,
   if (data.notify && m.status === 'applied') {
     await sendLoggedEmail(
       actionEmail({
+        sender: 'iscrizioni',
         to: m.email,
         subject: 'Esito della domanda d’iscrizione',
         intro: `Ciao ${m.firstName}, il Consiglio direttivo non ha accolto la tua domanda d’iscrizione. Motivo: ${data.reason}`,
