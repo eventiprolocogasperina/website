@@ -42,6 +42,7 @@ const NODES: Array<Pick<MapNode, 'id' | 'label' | 'role'>> = [
 const ERROR_RULES: Array<[RegExp, NodeId]> = [
   [/email|resend/i, 'email'],
   [/quota soci/i, 'pagamenti'],
+  [/wallet|bacheca soci/i, 'sito'],
   [/nexi|pagamento/i, 'pagamenti'],
   [/scanner/i, 'ingresso'],
   [/cassa/i, 'cassa'],

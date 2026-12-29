@@ -17,6 +17,7 @@ import {
   type RejectInput,
   type UpdateMemberInput,
 } from '@/server/domain/soci';
+import { deleteBoardPost, notifyMembersOfPost } from '@/server/domain/soci/board';
 import type { z } from 'zod';
 
 const P = ['/admin/soci'];
@@ -44,4 +45,11 @@ export async function updateMemberAction(input: z.input<typeof UpdateMemberInput
 }
 export async function resendLinkAction(id: string) {
   return runAction([], (ctx) => resendAreaLink(ctx, id))
+}
+
+export async function deleteBoardPostAction(id: string) {
+  return runAction(P, (ctx) => deleteBoardPost(ctx, id));
+}
+export async function notifyBoardPostAction(id: string) {
+  return runAction(P, (ctx) => notifyMembersOfPost(ctx, id));
 }

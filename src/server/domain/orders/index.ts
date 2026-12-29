@@ -4,7 +4,10 @@ import { z } from 'zod';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can, type Permission } from '@/server/auth/permissions';
 import { getDb, withTransaction, type Tx } from '@/server/db/client';
-import { associationMembers, attendeeAnswers, customers, discountsV2, editions, orderLines, ordersV2, payments, products, refundsV2, sessions, ticketsV2 } from '@/server/db/schema';
+import { associationMembers, attendeeAnswers, customers, discountsV2, editions, membershipFees, orderLines, ordersV2, payments, products, refundsV2, sessions, ticketsV2 } from '@/server/db/schema';
+import type { MemberPresaleSettings } from '@/modules/member-presale/module';
+import { inMemberPresale } from '@/lib/soci/presale';
+import { currentYear } from '@/lib/soci/rules';
 import { audit } from '@/server/domain/audit';
 import { upsertByEmail, CustomerInput } from '@/server/domain/customers';
 import { DomainError } from '@/server/domain/errors';
@@ -159,6 +162,20 @@ async function assertMemberCodeOwner(tx: Tx, memberId: string, email: string | n
   if (!email || email.trim().toLowerCase() !== m.email) throw new DomainError('DISCOUNT_INVALID', { message: 'Questo codice è personale: vale solo con l’email del socio a cui è stato dato.' });
 }
 
+/** Prevendita soci: online, prima della data, compra solo un socio ammesso con la quota dell'anno pagata. */
+async function assertPresaleMember(tx: Tx, email: string | null, now: Date) {
+  const year = currentYear(now);
+  const [m] = email
+    ? await tx
+        .select({ id: associationMembers.id })
+        .from(associationMembers)
+        .innerJoin(membershipFees, and(eq(membershipFees.memberId, associationMembers.id), eq(membershipFees.status, 'paid'), eq(membershipFees.year, year)))
+        .where(and(eq(associationMembers.email, email.trim().toLowerCase()), eq(associationMembers.status, 'admitted')))
+        .limit(1)
+    : [];
+  if (!m) throw new DomainError('SALES_CLOSED', { message: 'Per ora i biglietti sono riservati ai soci in regola con la quota: usa l’email con cui sei iscritto. Presto la vendita si apre a tutti.' });
+}
+
 /**
  * Crea un ordine (§5.4), tutto in una transazione:
  * prezzi calcolati dal server, posti controllati con le quote bloccate, ordine, righe, biglietti e risposte.
@@ -203,6 +220,10 @@ async function createOrderTx(tx: Tx, ctx: Ctx, data: z.output<typeof CreateOrder
   }
   // Un'edizione "Solo cassa" non vende online, anche se un prodotto avesse il canale acceso.
   if (data.channel === 'online' && isPosOnly(edition.moduleSettings)) throw new DomainError('SALES_CLOSED');
+  if (data.channel === 'online' && edition.enabledModules.includes('member-presale')) {
+    const presale = moduleSettings('member-presale', edition.moduleSettings) as MemberPresaleSettings;
+    if (inMemberPresale(presale.publicFrom, now)) await assertPresaleMember(tx, data.customer?.email ?? null, now);
+  }
 
   const [catalog, sessionRows] = await Promise.all([
     tx.select().from(products).where(eq(products.editionId, edition.id)),
