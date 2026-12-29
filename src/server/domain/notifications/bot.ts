@@ -57,7 +57,8 @@ export const HELP_TEXT =
   `▪️ /stats &lt;edizione&gt; — ordini, biglietti e incasso (es. /stats zuccaland-2026)\n` +
   `▪️ /ordini &lt;edizione&gt; — ultimi 10 ordini pagati, solo codici e importi\n` +
   `▪️ /oggi [edizione] — la giornata di oggi: online, cassa per cassa e metodo, ingressi, posti\n` +
-  `▪️ /stato — stato del sito: database, pulizia notturna, bot, configurazione, versione`;
+  `▪️ /stato — stato del sito: database, pulizia notturna, bot, configurazione, versione\n` +
+  `▪️ /notizia — pubblica una notizia sul sito (solo persone abilitate)`;
 
 /** Risposta a un comando generico, in HTML per Telegram. */
 export async function answerCommand(parsed: ParsedCommand): Promise<string> {

@@ -985,6 +985,7 @@ Queste regole non si violano mai, nemmeno temporaneamente:
 | 2026-12-27 | Destinatario della ricevuta (migrazione 0025, applicata dopo la 0024): prima di creare il PDF si inseriscono o confermano persona (nome, cognome, codice fiscale con carattere di controllo, email) o ente (denominazione, C.F. o P.IVA con cifra di controllo, sede facoltativa, email). Si salvano solo su `receipts` (10 anni, art. 2220 c.c.), si possono correggere; nel registro solo il fatto, mai i dati. Senza destinatario il PDF non si crea. Logo della Pro Loco in alto a destra. Resta una ricevuta, non una fattura | Niccolo |
 
 ---
+| 2026-12-29 | Notizie dal bot Telegram (`/notizia`): pubblica solo chi è in `telegram_news_publishers` (ID utente Telegram, Sistema › Notifiche, `settings.manage`), dopo un'anteprima con conferma a bottone; nessuna tabella per le bozze (la bozza è il messaggio di anteprima); foto scaricata dal server e caricata su Cloudinary come dati, mai l'URL con il token | Niccolo |
 
 ## 20. Domande aperte
 

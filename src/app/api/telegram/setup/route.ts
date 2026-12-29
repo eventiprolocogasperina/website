@@ -19,8 +19,10 @@ export async function GET() {
   // L'indirizzo viene dalla configurazione, non dall'header Host della richiesta.
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://prolocogasperina.it';
   const webhookUrl = await finalUrl(`${baseUrl}/api/telegram/webhook`);
+  // allowed_updates: i messaggi e i tocchi sui bottoni (anteprima di /notizia). Senza, Telegram
+  // terrebbe l'impostazione precedente.
   // Telegram rimanderà secret_token nell'header X-Telegram-Bot-Api-Secret-Token di ogni chiamata.
-  const apiUrl = `https://api.telegram.org/bot${botToken}/setWebhook?url=${encodeURIComponent(webhookUrl)}&secret_token=${encodeURIComponent(webhookSecret)}`;
+  const apiUrl = `https://api.telegram.org/bot${botToken}/setWebhook?url=${encodeURIComponent(webhookUrl)}&secret_token=${encodeURIComponent(webhookSecret)}&allowed_updates=${encodeURIComponent(JSON.stringify(['message', 'callback_query']))}`;
 
   try {
     const response = await fetch(apiUrl);

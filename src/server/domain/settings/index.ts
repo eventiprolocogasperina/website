@@ -77,6 +77,8 @@ export const SETTINGS_SECTIONS = {
   telegram: z.object({
     telegram_alert_chat_id: z.union([z.literal(''), z.string().regex(/^-?\d{1,20}$/, 'L’ID di una chat Telegram è un numero.')]).default(''),
     telegram_allowed_chats: z.array(TelegramChat).max(10).default([]),
+    /** Persone (ID utente Telegram) che possono pubblicare notizie con /notizia. */
+    telegram_news_publishers: z.array(TelegramChat).max(10).default([]),
   }),
   whatsapp: z.object({
     wa_phone_number_id: z.union([z.literal(''), z.string().regex(/^\d{5,20}$/, 'Il Phone Number ID è un numero.')]).default(''),
@@ -93,7 +95,7 @@ export const SETTINGS_SECTIONS = {
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 export type SectionValues<S extends SettingsSection> = z.output<(typeof SETTINGS_SECTIONS)[S]>;
 
-const JSON_KEYS = new Set(['whatsapp_topics', 'telegram_allowed_chats', 'whatsapp_templates']);
+const JSON_KEYS = new Set(['whatsapp_topics', 'telegram_allowed_chats', 'telegram_news_publishers', 'whatsapp_templates']);
 const BOOL_KEYS = new Set(['zuccaland_postponed_enabled']);
 
 function decode(key: string, raw: string | undefined): unknown {

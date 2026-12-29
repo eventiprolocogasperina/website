@@ -54,20 +54,14 @@ export function NotificationsClient({ initial, editions, types, secrets }: { ini
                 <p className="text-body text-muted">
                   Solo queste chat (più quella degli avvisi) possono usare /stats, /ordini e /edizioni. Per l’ID, scrivi un messaggio al bot e chiedi a chi gestisce il sito.
                 </p>
-                {chats.map((c, i) => (
-                  <div key={i} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                    <Field label="ID della chat">
-                      <Input value={c.id} onChange={(e) => setT({ telegram_allowed_chats: chats.map((x, j) => (j === i ? { ...x, id: e.target.value.trim() } : x)) })} inputMode="numeric" />
-                    </Field>
-                    <Field label="Nome (per riconoscerla)">
-                      <Input value={c.label} onChange={(e) => setT({ telegram_allowed_chats: chats.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
-                    </Field>
-                    <IconButton icon={Trash2} label={`Togli la chat ${c.label || c.id}`} onClick={() => setT({ telegram_allowed_chats: chats.filter((_, j) => j !== i) })} />
-                  </div>
-                ))}
-                <Button variant="secondary" icon={Plus} className="self-start" disabled={chats.length >= 10} onClick={() => setT({ telegram_allowed_chats: [...chats, { id: '', label: '' }] })}>
-                  Aggiungi chat
-                </Button>
+                <IdList items={chats} max={10} idLabel="ID della chat" what="chat" onChange={(v) => setT({ telegram_allowed_chats: v })} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <p className="text-label font-medium text-fg">Chi può pubblicare notizie</p>
+                <p className="text-body text-muted">
+                  Queste persone possono pubblicare una notizia sul sito scrivendo al bot /notizia (con o senza foto): il bot mostra l’anteprima e pubblica solo dopo il tocco su Pubblica. L’ID è quello della persona, non della chat: il bot lo scrive a chi prova /notizia senza essere abilitato.
+                </p>
+                <IdList items={t.telegram_news_publishers} max={10} idLabel="ID utente Telegram" what="persona" onChange={(v) => setT({ telegram_news_publishers: v })} />
               </div>
             </div>
           </AnnotatedSection>
@@ -79,6 +73,29 @@ export function NotificationsClient({ initial, editions, types, secrets }: { ini
         </Card>
         <WhatsappSection form={form} secrets={secrets} />
       </SettingsLayout>
+    </>
+  );
+}
+
+type IdItem = { id: string; label: string };
+
+function IdList({ items, max, idLabel, what, onChange }: { items: IdItem[]; max: number; idLabel: string; what: string; onChange: (v: IdItem[]) => void }) {
+  return (
+    <>
+      {items.map((c, i) => (
+        <div key={i} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <Field label={idLabel}>
+            <Input value={c.id} onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, id: e.target.value.trim() } : x)))} inputMode="numeric" />
+          </Field>
+          <Field label="Nome (per riconoscerla)">
+            <Input value={c.label} onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+          </Field>
+          <IconButton icon={Trash2} label={`Togli ${what} ${c.label || c.id}`} onClick={() => onChange(items.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      <Button variant="secondary" icon={Plus} className="self-start" disabled={items.length >= max} onClick={() => onChange([...items, { id: '', label: '' }])}>
+        {what === 'chat' ? 'Aggiungi chat' : 'Aggiungi persona'}
+      </Button>
     </>
   );
 }
