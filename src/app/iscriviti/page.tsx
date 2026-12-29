@@ -184,11 +184,21 @@ export default function IscrivitiPage() {
               <fieldset>
                 <legend>Dichiarazioni e consensi</legend>
                 <p className="muted full" style={{ fontSize: 14.5, margin: 0 }}>
-                  Presa visione dello Statuto dell&apos;Associazione Pro Loco di Gasperina APS, accettato integralmente in ogni sua parte e tenuto conto, in particolare, delle finalità dell&apos;Associazione (art. 2) nella volontà di voler contribuire attivamente alla loro realizzazione, chiede di aderire all&apos;Associazione.
+                  Presa visione dello{' '}
+                  <a href="/documenti/statuto-pro-loco-gasperina.pdf" target="_blank" rel="noopener" style={{ fontWeight: 700, color: 'var(--blue)', textDecoration: 'underline' }}>
+                    Statuto dell&apos;Associazione Pro Loco di Gasperina APS
+                  </a>
+                  , accettato integralmente in ogni sua parte e tenuto conto, in particolare, delle finalità dell&apos;Associazione (art. 2) nella volontà di voler contribuire attivamente alla loro realizzazione, chiede di aderire all&apos;Associazione.
                 </p>
                 <label className="check full">
                   <input type="checkbox" checked={form.statuto} onChange={handleChange('statuto')} />
-                  <span>Dichiaro di aver preso visione e di accettare integralmente lo Statuto dell&apos;Associazione Pro Loco di Gasperina APS *</span>
+                  <span>
+                    Dichiaro di aver preso visione e di accettare integralmente lo{' '}
+                    <a href="/documenti/statuto-pro-loco-gasperina.pdf" target="_blank" rel="noopener" style={{ fontWeight: 700, color: 'var(--blue)', textDecoration: 'underline' }}>
+                      Statuto
+                    </a>{' '}
+                    dell&apos;Associazione Pro Loco di Gasperina APS (PDF) *
+                  </span>
                 </label>
                 <span className="err full" role="alert" hidden={!errors.statuto}>{errors.statuto}</span>
                 <p className="muted full" style={{ fontSize: 13.5, margin: 0 }}>
