@@ -1,10 +1,10 @@
 import 'server-only';
 import { and, count, eq, ne } from 'drizzle-orm';
 import { getDb } from '@/server/db/client';
-import { editions, ordersV2, ticketsV2 } from '@/server/db/schema';
+import { cashSessions, editions, ordersV2, ticketsV2 } from '@/server/db/schema';
 import { on, registerOnce } from '@/server/domain/events';
 import { alertChatId, telegramClient } from '@/server/integrations/telegram';
-import { amountMismatchMessage, cashDifferenceMessage, orderPaidMessage, paymentFailedMessage, refundRequestedMessage } from './messages';
+import { amountMismatchMessage, orderPaidMessage, paymentFailedMessage, refundRequestedMessage, zReportMessage } from './messages';
 import { capacityAlerts } from './reports';
 import { isNotificationOn, type NotificationType } from './settings';
 
@@ -41,12 +41,16 @@ registerOnce('telegram-notifications', () => {
     const e = await editionOf(event.edition);
     if (!e || !isNotificationOn(e.settings, 'capacity')) return;
     const chat = await alertChatId();
-    for (const text of await capacityAlerts(event.orderId, e.title)) await telegramClient().sendMessage(chat, text);
+    for (const a of await capacityAlerts(event.orderId, e.title)) await telegramClient().sendMessage(chat, a.text, { replyMarkup: a.keyboard });
   });
   on('payment.failed', (event) => notify(event.edition, 'paymentProblem', (edition) => paymentFailedMessage({ ...event, edition })));
   on('payment.amount_mismatch', (event) => notify(event.edition, 'paymentProblem', (edition) => amountMismatchMessage({ ...event, edition })));
   on('refund.requested', (event) => notify(event.edition, 'refundRequested', (edition) => refundRequestedMessage({ ...event, edition })));
+  // Ogni chiusura Z: incasso del turno e differenza di cassa, con un avviso evidente se i conti non tornano.
   on('cash.session_closed', (event) =>
-    notify(event.edition, 'cashDifference', (edition) => (event.differenceCents === 0 ? null : cashDifferenceMessage({ ...event, edition }))),
+    notify(event.edition, 'cashDifference', async (edition) => {
+      const [row] = await getDb().select({ totals: cashSessions.zTotals }).from(cashSessions).where(eq(cashSessions.id, event.sessionId));
+      return zReportMessage({ ...event, edition, totals: row?.totals ?? null });
+    }),
   );
 });

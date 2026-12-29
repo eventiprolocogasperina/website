@@ -8,7 +8,8 @@ import { EDITION_STATUS_LABELS } from '@/server/domain/editions/types';
 import { editionStats, SOLD_STATUSES } from '@/server/domain/stats';
 import { checkHealth, healthMessage } from './health';
 import { escapeHtml } from './messages';
-import { runningEditions, todayReport } from './reports';
+import { pendingItems, pendingMessage } from './pending';
+import { registersReport, runningEditions, todayReport } from './reports';
 
 // Comandi generici del bot Telegram (prompt 18): `/stats [edizione]`, `/ordini [edizione]`, `/edizioni`.
 // Affiancano quelli di oggi (/statszuccaland, /stats senza argomento = A&P, …), che il webhook prova
@@ -26,7 +27,7 @@ export function parseCommand(text: string): ParsedCommand {
  * senza argomento, `/stats …zucca…` e i comandi con il nome dell'evento.
  */
 export function isGenericCommand({ cmd, arg }: ParsedCommand): boolean {
-  if (cmd === '/edizioni' || cmd === '/aiuto' || cmd === '/oggi' || cmd === '/stato') return true;
+  if (cmd === '/edizioni' || cmd === '/aiuto' || cmd === '/oggi' || cmd === '/stato' || cmd === '/casse' || cmd === '/sospesi') return true;
   if (cmd === '/stats') return !!arg && !arg.includes('zucca');
   if (cmd === '/ordini') return !!arg;
   return false;
@@ -52,19 +53,29 @@ async function visibleEditions(): Promise<EditionRow[]> {
 const NOT_FOUND = (arg: string) => `ℹ️ Nessuna edizione trovata per “${escapeHtml(arg)}”. Scrivi /edizioni per l’elenco.`;
 
 export const HELP_TEXT =
-  `🤖 <b>Comandi per tutte le edizioni</b>\n\n` +
-  `▪️ /edizioni — elenco delle edizioni e del loro stato\n` +
-  `▪️ /stats &lt;edizione&gt; — ordini, biglietti e incasso (es. /stats zuccaland-2026)\n` +
-  `▪️ /ordini &lt;edizione&gt; — ultimi 10 ordini pagati, solo codici e importi\n` +
-  `▪️ /oggi [edizione] — la giornata di oggi: online, cassa per cassa e metodo, ingressi, posti\n` +
-  `▪️ /stato — stato del sito: database, pulizia notturna, bot, configurazione, versione\n` +
-  `▪️ /notizia — pubblica una notizia sul sito (solo persone abilitate)`;
+  `🤖 <b>Bot Pro Loco Gasperina</b>\n` +
+  `<i>&lt;edizione&gt; è facoltativa: senza, vale quella in corso. Basta una parte del nome, es. zucca.</i>\n\n` +
+  `📊 <b>Numeri</b> (chat autorizzate)\n` +
+  `▪️ /oggi [edizione] — la giornata: online, cassa per cassa, ingressi, posti\n` +
+  `▪️ /stats &lt;edizione&gt; — ordini, biglietti, incasso, date\n` +
+  `▪️ /ordini &lt;edizione&gt; — ultimi 10 ordini pagati\n` +
+  `▪️ /casse [edizione] — turni aperti e chiusure Z di oggi\n` +
+  `▪️ /edizioni — elenco e stato delle edizioni\n` +
+  `▪️ /sospesi — edizioni da concludere, rimborsi, turni aperti, costi mancanti\n` +
+  `▪️ /stato — salute del sito\n\n` +
+  `🙋 <b>Azioni</b> (persone collegate, con i permessi del proprio utente)\n` +
+  `▪️ /cerca &lt;codice, email, telefono o nome&gt; — stato dell’ordine, chi è entrato, bottone per rimandare i biglietti\n` +
+  `▪️ /posti [edizione] — posti per data, bottoni +10, +20, Chiudi, Riapri\n` +
+  `▪️ /notizia &lt;titolo&gt; + testo sotto (anche come didascalia di una foto) — anteprima, poi Pubblica\n\n` +
+  `🔔 <b>Avvisi automatici</b>: nuovi ordini, pagamenti non riusciti, rimborsi, date quasi piene (con i bottoni dei posti), ogni chiusura Z, errori del sito, promemoria del lunedì.\n` +
+  `<i>Ogni bottone che cambia qualcosa chiede conferma.</i>`;
 
 /** Risposta a un comando generico, in HTML per Telegram. */
 export async function answerCommand(parsed: ParsedCommand): Promise<string> {
   const { cmd, arg } = parsed;
   if (cmd === '/aiuto') return HELP_TEXT;
   if (cmd === '/stato') return healthMessage(await checkHealth());
+  if (cmd === '/sospesi') return pendingMessage(await pendingItems());
   const rows = await visibleEditions();
 
   if (cmd === '/oggi') {
@@ -72,6 +83,12 @@ export async function answerCommand(parsed: ParsedCommand): Promise<string> {
     const edition = arg ? matchEdition(rows, arg) : (await runningEditions())[0];
     if (!edition) return arg ? NOT_FOUND(arg) : 'ℹ️ Nessuna edizione in corso o in vendita. Scrivi /oggi &lt;edizione&gt;.';
     return todayReport(edition);
+  }
+
+  if (cmd === '/casse') {
+    const edition = arg ? matchEdition(rows, arg) : (await runningEditions())[0];
+    if (!edition) return arg ? NOT_FOUND(arg) : 'ℹ️ Nessuna edizione in corso o in vendita. Scrivi /casse &lt;edizione&gt;.';
+    return registersReport(edition);
   }
 
   if (cmd === '/edizioni') {

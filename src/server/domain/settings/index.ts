@@ -22,6 +22,10 @@ export const SupportTopic = z.object({
   phone: z.string().regex(/^\d{8,15}$/, 'Numero WhatsApp con prefisso, senza + e senza spazi (es. 393331234567).'),
 });
 export const TelegramChat = z.object({ id: z.string().regex(/^-?\d{1,20}$/, 'L’ID di una chat Telegram è un numero.'), label: z.string().trim().max(60).default('') });
+export const TelegramUser = z.object({
+  id: z.string().regex(/^\d{1,20}$/, 'L’ID di una persona su Telegram è un numero senza segno.'),
+  userId: z.string().uuid('Scegli l’utente dell’admin.'),
+});
 export const WhatsappTemplate = z.object({
   name: z.string().regex(/^[a-z0-9_]{1,512}$/, 'Nome del modello come su Meta: minuscole, numeri e _.'),
   language: z.string().regex(/^[a-z]{2}(_[A-Z]{2})?$/).default('it'),
@@ -77,8 +81,11 @@ export const SETTINGS_SECTIONS = {
   telegram: z.object({
     telegram_alert_chat_id: z.union([z.literal(''), z.string().regex(/^-?\d{1,20}$/, 'L’ID di una chat Telegram è un numero.')]).default(''),
     telegram_allowed_chats: z.array(TelegramChat).max(10).default([]),
-    /** Persone (ID utente Telegram) che possono pubblicare notizie con /notizia. */
-    telegram_news_publishers: z.array(TelegramChat).max(10).default([]),
+    /**
+     * Persone collegate al bot: ID utente Telegram → utente dell'admin. I comandi che cercano ordini o
+     * cambiano dati (/notizia, /cerca, /posti e i loro bottoni) agiscono con i ruoli di quell'utente.
+     */
+    telegram_users: z.array(TelegramUser).max(30).default([]),
   }),
   whatsapp: z.object({
     wa_phone_number_id: z.union([z.literal(''), z.string().regex(/^\d{5,20}$/, 'Il Phone Number ID è un numero.')]).default(''),
@@ -95,7 +102,7 @@ export const SETTINGS_SECTIONS = {
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 export type SectionValues<S extends SettingsSection> = z.output<(typeof SETTINGS_SECTIONS)[S]>;
 
-const JSON_KEYS = new Set(['whatsapp_topics', 'telegram_allowed_chats', 'telegram_news_publishers', 'whatsapp_templates']);
+const JSON_KEYS = new Set(['whatsapp_topics', 'telegram_allowed_chats', 'telegram_users', 'whatsapp_templates']);
 const BOOL_KEYS = new Set(['zuccaland_postponed_enabled']);
 
 function decode(key: string, raw: string | undefined): unknown {

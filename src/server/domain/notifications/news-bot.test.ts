@@ -45,7 +45,7 @@ function fakeDeps(over: Partial<Deps> = {}) {
       call: async (method, body) => (calls.push({ method, body }), true),
       download: async () => Buffer.from('jpg'),
     },
-    publishers: async () => new Map([['42', 'Niccolò']]),
+    actor: async (id) => (id === 42 ? { user: { id: 'u', name: 'N', email: null }, device: null, legacy: false, grants: [{ role: 'editor', edition: null }], ip: null } : null),
     findById: async (id) => rows.find((r) => r.id === id) ?? null,
     slugsLike: async () => ['tombola-di-natale'],
     insert: async (row) => (rows.some((r) => r.id === row.id) ? false : (rows.push(row), true)),
@@ -67,7 +67,7 @@ describe('bot /notizia', () => {
     expect(calls).toEqual([]);
   });
 
-  it('chi non è abilitato riceve il proprio ID e nessuna anteprima', async () => {
+  it('chi non è collegato riceve il proprio ID e nessuna anteprima', async () => {
     const { deps, calls } = fakeDeps();
     expect(await handleNewsUpdate({ message: msg({ from: { id: 99 }, text: '/notizia T\ntesto' }) }, deps)).toBe(true);
     expect(calls).toHaveLength(1);

@@ -132,7 +132,8 @@ flowchart LR
   SP -->|paga| NEXI[Nexi XPay]
   NEXI -->|esito firmato| ORD
   ORD -->|PDF con QR| EM[Email Resend]
-  ORD -->|avvisi| TG[Telegram direttivo]
+  ORD -->|avvisi, chiusure Z| TG[Telegram direttivo]
+  TG -->|/cerca, /posti con conferma| ORD
   ADM([Direttivo]) --> AD[Area admin]
   AD --> ORD
   VOL([Volontari]) --> CF[Cassa e scanner]
@@ -433,7 +434,7 @@ flowchart LR
   <h3>Mappa del sistema in admin</h3>
   <p><b>Sistema › Mappa del sistema</b> (<code>/admin/sistema/mappa</code>, per titolare e amministratori) mostra i nodi di questa mappa con un semaforo. <b>Rosso</b>: un controllo non passa (database, configurazione, Nexi, bot, pulizia notturna, email o pagamenti falliti nelle ultime 24 ore) o un errore nell'ultima ora. <b>Giallo</b>: errori negli ultimi 7 giorni o rimborsi fermi da più di una settimana. Gli errori arrivano dagli allarmi Telegram (tabella <code>alert_throttle</code>), quindi la pagina vede solo quelli scritti con <code>log.error</code> e con il bot configurato. Il collegamento tra testo dell'errore e nodo è in <code>src/server/domain/notifications/systemMap.ts</code>.</p>
   <h3>Bot e messaggi</h3>
-  <p>Telegram riceve avvisi e risponde ad alcuni comandi (<code>/api/telegram/webhook</code>). Con <code>/notizia</code> (titolo sulla prima riga, testo sotto, foto facoltativa come didascalia) le persone abilitate in Sistema › Notifiche, riconosciute dal loro ID utente Telegram, ricevono l'anteprima con i bottoni Pubblica, In evidenza e Annulla. Al tocco la foto va su Cloudinary, la notizia entra in <code>news</code> (ID dal messaggio, quindi un doppio tocco non la duplica), la cache del sito si svuota e resta <code>news.published_from_telegram</code> nel registro. Modifica e cancellazione restano in Sito › Notizie. WhatsApp serve per i messaggi broadcast ai partecipanti e per il widget di contatto sul sito.</p>
+  <p>Telegram riceve avvisi e risponde ad alcuni comandi (<code>/api/telegram/webhook</code>). I comandi di lettura (<code>/oggi</code>, <code>/stats</code>, <code>/ordini</code>, <code>/casse</code>, <code>/sospesi</code>, <code>/edizioni</code>, <code>/stato</code>) valgono nelle chat autorizzate. Quelli che cercano ordini o cambiano dati valgono per le <b>persone collegate</b> (Sistema › Notifiche: ID utente Telegram → utente dell'admin) e agiscono con i ruoli di quell'utente, che compare nel registro: <code>/cerca</code> (stato, ingressi, bottone "Rimanda i biglietti", risposta senza nomi né email), <code>/posti</code> e i bottoni dell'avviso "data quasi piena" (+10, +20, Chiudi, Riapri, via <code>quickChangeSession</code> con <code>catalog.edit</code>, poi ricalcolo dell'esaurito), <code>/notizia</code> (anteprima → Pubblica: foto su Cloudinary, riga in <code>news</code> con ID dal messaggio, cache svuotata). Ogni bottone che cambia dati chiede una conferma. A ogni chiusura Z arriva il resoconto del turno, con un avviso se i contanti non tornano; il cron serale del lunedì manda le cose in sospeso. WhatsApp serve per i messaggi broadcast ai partecipanti e per il widget di contatto sul sito.</p>
 </section>
 
 <section id="novita">
@@ -444,7 +445,7 @@ flowchart LR
     <tr><td>8 nov</td><td><code>f35a060</code></td><td>Redesign v3 delle pagine pubbliche (le pagine dei format, gli eventi singoli e l'acquisto restano come prima).</td></tr>
     <tr><td>8 nov</td><td><code>cd3c9e0</code></td><td>Le anteprime di Vercel usano il database di produzione (eccezione decisa e registrata nel documento di architettura).</td></tr>
     <tr><td>9 nov</td><td><code>cca6dd5</code></td><td><span class="badge b-ok">Pagamenti</span> Nexi conferma da solo anche gli ordini del checkout classico (<code>urlpost</code> → <code>/api/nexi/notifica</code>): un cliente che chiude la pagina dopo aver pagato non resta più "in attesa". Email, Telegram e integrazioni partono una sola volta. Firma non valida: allarme con il solo codice. Riepilogo serale spento.</td></tr>
-    <tr><td>29 dic</td><td>—</td><td>Notizie dal bot Telegram con <code>/notizia</code>: anteprima, conferma con un bottone, solo per le persone abilitate in Sistema › Notifiche. Il webhook riceve anche i tocchi sui bottoni (<code>allowed_updates</code> in <code>/api/telegram/setup</code>).</td></tr>
+    <tr><td>29 dic</td><td>—</td><td>Bot Telegram: persone collegate agli utenti dell'admin, <code>/notizia</code>, <code>/cerca</code>, <code>/posti</code> e bottoni sugli avvisi dei posti, <code>/casse</code>, <code>/sospesi</code>, resoconto a ogni chiusura Z, promemoria del lunedì. Il webhook riceve anche i tocchi sui bottoni (<code>allowed_updates</code> in <code>/api/telegram/setup</code>, che imposta anche il menu dei comandi).</td></tr>
   </table></div>
   <p class="cap">Questi commit sono sui branch <code>redesign/sito-pubblico-v3</code> e <code>fix/nexi-urlpost</code>, non ancora su <code>main</code>: il sito in produzione cambia solo dopo l'approvazione della PR.</p>
 </section>

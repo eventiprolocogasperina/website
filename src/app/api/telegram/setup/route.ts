@@ -1,6 +1,20 @@
 import { NextResponse } from 'next/server';
 import { requirePermission } from '@/server/auth/context';
 
+const BOT_COMMANDS = [
+  { command: 'oggi', description: 'La giornata dell’edizione in corso' },
+  { command: 'cerca', description: 'Trova un ordine: codice, email, telefono o nome' },
+  { command: 'posti', description: 'Posti per data, con +10/+20 e chiudi/riapri' },
+  { command: 'casse', description: 'Turni di cassa aperti e chiusure Z di oggi' },
+  { command: 'stats', description: 'Numeri di un’edizione: /stats zuccaland' },
+  { command: 'ordini', description: 'Ultimi ordini pagati di un’edizione' },
+  { command: 'sospesi', description: 'Cose da sistemare: conclusioni, rimborsi, costi' },
+  { command: 'notizia', description: 'Pubblica una notizia sul sito' },
+  { command: 'edizioni', description: 'Elenco delle edizioni' },
+  { command: 'stato', description: 'Salute del sito' },
+  { command: 'aiuto', description: 'Tutti i comandi' },
+];
+
 export async function GET() {
   const denied = await requirePermission('settings.manage');
   if (denied) return denied;
@@ -29,6 +43,12 @@ export async function GET() {
     const data = await response.json();
 
     if (data.ok) {
+      // Menu dei comandi di Telegram (il tasto "/" nella chat con il bot).
+      await fetch(`https://api.telegram.org/bot${botToken}/setMyCommands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ commands: BOT_COMMANDS }),
+      }).catch(() => null);
       return NextResponse.json({ success: true, message: 'Webhook impostato correttamente', url: webhookUrl });
     } else {
       return NextResponse.json({ success: false, error: data.description }, { status: 500 });

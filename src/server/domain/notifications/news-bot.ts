@@ -4,17 +4,19 @@ import { v2 as cloudinary } from 'cloudinary';
 import { getDb } from '@/server/db/client';
 import { news } from '@/server/db/schema';
 import { audit } from '@/server/domain/audit';
-import { getSettings } from '@/server/domain/settings';
+import type { Ctx } from '@/server/auth/context-shared';
+import { can } from '@/server/auth/permissions';
 import { siteUrl } from '@/server/email/send';
 import { telegramBotApi, type TelegramBotApi } from '@/server/integrations/telegram-bot-api';
 import { log } from '@/server/log';
 import { refreshPublicCacheFromRoute } from '@/server/public/cache';
+import { notAllowedMessage, notLinkedMessage, telegramCtx } from './bot-users';
 import { escapeHtml } from './messages';
 
 /*
  * Notizie pubblicate dal bot Telegram.
  *
- * 1. Una persona abilitata (Sistema › Notifiche › "Chi può pubblicare notizie", per ID utente Telegram)
+ * 1. Una persona collegata al bot (Sistema › Notifiche › Persone collegate) con il permesso content.edit
  *    manda al bot `/notizia` seguito da titolo (prima riga) e testo, oppure una foto con questa didascalia.
  * 2. Il bot risponde con l'anteprima (stessa foto, titolo e testo) e i bottoni Pubblica / In evidenza / Annulla.
  * 3. Al tocco di Pubblica la foto va su Cloudinary, la notizia entra nella tabella `news` come dall'admin,
@@ -127,22 +129,19 @@ export type NewsRow = { id: string; slug: string; title: string; coverImage: str
 
 export type NewsBotDeps = {
   api: TelegramBotApi;
-  /** Persone abilitate: ID utente Telegram → nome. */
-  publishers(): Promise<Map<string, string>>;
+  /** Utente dell'admin collegato a questo ID Telegram. */
+  actor(telegramUserId: number | undefined): Promise<Ctx | null>;
   findById(id: string): Promise<{ slug: string } | null>;
   slugsLike(base: string): Promise<string[]>;
   insert(row: NewsRow): Promise<boolean>;
   uploadPhoto(data: Buffer, publicId: string): Promise<string>;
-  afterPublish(row: NewsRow, by: string): Promise<void>;
+  afterPublish(row: NewsRow, ctx: Ctx): Promise<void>;
   baseUrl(): string;
 };
 
 const defaultDeps = (): NewsBotDeps => ({
   api: telegramBotApi(),
-  async publishers() {
-    const s = await getSettings('telegram');
-    return new Map(s.telegram_news_publishers.map((p) => [p.id, p.label || 'Telegram']));
-  },
+  actor: telegramCtx,
   async findById(id) {
     const [row] = await getDb().select({ slug: news.slug }).from(news).where(eq(news.id, id)).limit(1);
     return row ?? null;
@@ -171,12 +170,12 @@ const defaultDeps = (): NewsBotDeps => ({
     });
     return res.secure_url;
   },
-  async afterPublish(row, by) {
+  async afterPublish(row, ctx) {
     refreshPublicCacheFromRoute();
-    await audit(getDb(), null, 'news.published_from_telegram', {
+    await audit(getDb(), ctx, 'news.published_from_telegram', {
       entityType: 'news',
       entityId: row.id,
-      after: { slug: row.slug, title: row.title, featured: row.featured, coverImage: row.coverImage, by },
+      after: { slug: row.slug, title: row.title, featured: row.featured, coverImage: row.coverImage },
     });
   },
   baseUrl: siteUrl,
@@ -212,14 +211,10 @@ export async function handleNewsUpdate(update: TgUpdate, deps: NewsBotDeps = def
 
 async function onCommand(m: TgMessage, deps: NewsBotDeps): Promise<void> {
   const chat_id = m.chat.id;
-  const userId = m.from ? String(m.from.id) : '';
-  if (!userId || !(await deps.publishers()).has(userId)) {
-    // L'ID serve a chi gestisce il sito per abilitare la persona: non è un dato riservato.
-    await deps.api.call('sendMessage', {
-      chat_id,
-      parse_mode: 'HTML',
-      text: `🔒 Non sei abilitato a pubblicare notizie.\nPer abilitarti, in admin: Sistema › Notifiche › Chi può pubblicare notizie, con questo ID: <code>${escapeHtml(userId || '?')}</code>`,
-    });
+  const ctx = await deps.actor(m.from?.id);
+  if (!ctx || !can(ctx, 'content.edit')) {
+    // L'ID serve a chi gestisce il sito per collegare la persona: non è un dato riservato.
+    await deps.api.call('sendMessage', { chat_id, parse_mode: 'HTML', text: ctx ? notAllowedMessage : notLinkedMessage(m.from?.id) });
     return;
   }
   const raw = (m.text ?? m.caption ?? '').trim();
@@ -254,8 +249,8 @@ async function onCommand(m: TgMessage, deps: NewsBotDeps): Promise<void> {
 
 async function onButton(cq: TgCallback, deps: NewsBotDeps): Promise<void> {
   const answer = (text?: string) => deps.api.call('answerCallbackQuery', { callback_query_id: cq.id, ...(text ? { text } : {}) });
-  const by = (await deps.publishers()).get(String(cq.from.id));
-  if (!by) {
+  const ctx = await deps.actor(cq.from.id);
+  if (!ctx || !can(ctx, 'content.edit')) {
     await answer('Non sei abilitato a pubblicare notizie.');
     return;
   }
@@ -308,7 +303,7 @@ async function onButton(cq: TgCallback, deps: NewsBotDeps): Promise<void> {
   const inserted = await deps.insert(row);
   await removeButtons();
   if (!inserted) return; // Un altro tocco l'ha appena pubblicata.
-  await deps.afterPublish(row, by);
+  await deps.afterPublish(row, ctx);
   const url = `${deps.baseUrl()}/notizie/${slug}`;
   await deps.api.call('sendMessage', {
     chat_id: m.chat.id,
