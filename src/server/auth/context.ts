@@ -4,13 +4,14 @@ import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { cache } from 'react';
 import { getDb } from '@/server/db/client';
-import { devices, roleAssignments, siteSettings, userSessions, users } from '@/server/db/schema';
+import { devices, siteSettings, userSessions } from '@/server/db/schema';
 import { log } from '@/server/log';
-import { deviceCtx, type Ctx, type CtxDevice, type CtxUser } from './context-shared';
+import { deviceCtx, type Ctx, type CtxDevice } from './context-shared';
 import { hashToken } from './password';
-import { can, type Permission, type PermissionScope, type RoleGrant } from './permissions';
+import { can, type Permission, type PermissionScope } from './permissions';
 import { DEVICE_COOKIE, PIN_COOKIE, PIN_IDLE_S, cookieOptions, readSession } from './session';
 import { signToken, verifyToken } from './token';
+import { loadUser } from './load-user';
 
 export type { Ctx } from './context-shared';
 
@@ -26,16 +27,6 @@ export async function requestIp(): Promise<string | null> {
   return ip && /^[0-9a-f.:]+$/i.test(ip) ? ip : null;
 }
 
-async function loadUser(userId: string): Promise<{ user: CtxUser; grants: RoleGrant[] } | null> {
-  const db = getDb();
-  const [row] = await db
-    .select({ id: users.id, name: users.name, email: users.email })
-    .from(users)
-    .where(and(eq(users.id, userId), eq(users.active, true)));
-  if (!row) return null;
-  const roles = await db.select({ role: roleAssignments.role, edition: roleAssignments.editionSlug }).from(roleAssignments).where(eq(roleAssignments.userId, userId));
-  return { user: row, grants: roles };
-}
 
 /**
  * Chi sta usando l'admin, una volta per richiesta. null se non c'è una sessione valida:

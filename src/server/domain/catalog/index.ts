@@ -150,6 +150,43 @@ export async function saveSession(ctx: Ctx, slug: string, id: string | null, inp
   });
 }
 
+/** Cambi rapidi di una data dal bot Telegram: posti in più o vendite chiuse/riaperte. */
+export type SessionQuickChange = { addCapacity: number } | { status: 'open' | 'closed' };
+
+/**
+ * Cambio rapido di una data, con gli stessi controlli dell'admin (catalog.edit sull'edizione, niente
+ * edizioni archiviate) e la riga `session.updated` nel registro. Restituisce la data dopo il cambio.
+ */
+export async function quickChangeSession(ctx: Ctx, sessionId: string, change: SessionQuickChange): Promise<{ label: string; edition: string; capacity: number | null; status: string }> {
+  const id = z.string().uuid().parse(sessionId);
+  return withTransaction(async (tx) => {
+    const [found] = await tx.select({ slug: editions.slug }).from(sessions).innerJoin(editions, eq(editions.id, sessions.editionId)).where(eq(sessions.id, id));
+    if (!found) throw new DomainError('NOT_FOUND');
+    const edition = await writable(ctx, tx, found.slug);
+    const [before] = await tx.select().from(sessions).where(and(eq(sessions.id, id), eq(sessions.editionId, edition.id))).for('update');
+    if (!before) throw new DomainError('NOT_FOUND');
+    let after: { capacity: number | null; status: typeof before.status };
+    if ('addCapacity' in change) {
+      const n = z.number().int().min(1).max(1000).parse(change.addCapacity);
+      if (before.capacity === null) throw new DomainError('VALIDATION', { message: 'Questa data non ha un limite di posti.' });
+      // Una data segnata esaurita torna in vendita con i posti nuovi.
+      after = { capacity: before.capacity + n, status: before.status === 'sold_out' ? 'open' : before.status };
+    } else {
+      if (before.status === 'cancelled' || before.status === 'postponed') throw new DomainError('CONFLICT', { message: 'La data è annullata o rinviata: si cambia dall’admin.' });
+      after = { capacity: before.capacity, status: change.status };
+    }
+    await tx.update(sessions).set({ ...after, updatedAt: new Date() }).where(eq(sessions.id, id));
+    await audit(tx, ctx, 'session.updated', {
+      entityType: 'session',
+      entityId: id,
+      edition: found.slug,
+      before: { capacity: before.capacity, status: before.status },
+      after: { ...after, via: 'telegram' },
+    });
+    return { label: before.label, edition: found.slug, ...after };
+  });
+}
+
 export async function deleteSession(ctx: Ctx, slug: string, id: string): Promise<void> {
   assertCan(ctx, 'catalog.edit', slug);
   const editionId = await editionIdFor(slug);

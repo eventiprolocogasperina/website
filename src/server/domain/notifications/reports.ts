@@ -2,10 +2,12 @@ import 'server-only';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { formatMoney } from '@/lib/money';
 import { getDb } from '@/server/db/client';
-import { cashRegisters, cashSales, checkins, editions, ordersV2, payments, products, sessions, ticketsV2 } from '@/server/db/schema';
+import { cashRegisters, cashSales, cashSessions, checkins, editions, ordersV2, payments, products, sessions, ticketsV2 } from '@/server/db/schema';
 import { getAvailability } from '@/server/domain/catalog';
 import { methodLabel } from '@/server/domain/stats/csv';
 import { editionStats, SOLD_STATUSES } from '@/server/domain/stats';
+import type { InlineKeyboard } from '@/server/integrations/telegram';
+import { sessionButtons } from './bot-buttons';
 import { capacityMessage, crossedThresholds, escapeHtml } from './messages';
 import { isNotificationOn } from './settings';
 
@@ -110,22 +112,66 @@ export async function eveningSummaries(): Promise<string[]> {
 }
 
 /** Avvisi di riempimento per le date toccate da un ordine appena pagato. */
-export async function capacityAlerts(orderId: string, editionTitle: string): Promise<string[]> {
+export async function capacityAlerts(orderId: string, editionTitle: string): Promise<Array<{ text: string; keyboard: InlineKeyboard }>> {
   const db = getDb();
   const [o] = await db.select({ editionId: ordersV2.editionId }).from(ordersV2).where(eq(ordersV2.id, orderId));
   if (!o) return [];
   const added = await db
-    .select({ sessionId: ticketsV2.sessionId, label: sessions.label, n })
+    .select({ sessionId: ticketsV2.sessionId, label: sessions.label, status: sessions.status, n })
     .from(ticketsV2)
     .innerJoin(products, eq(products.id, ticketsV2.productId))
     .innerJoin(sessions, eq(sessions.id, ticketsV2.sessionId))
     .where(and(eq(ticketsV2.orderId, orderId), eq(ticketsV2.status, 'valid'), eq(products.kind, 'ticket')))
-    .groupBy(ticketsV2.sessionId, sessions.label);
+    .groupBy(ticketsV2.sessionId, sessions.label, sessions.status);
   if (!added.length) return [];
   const availability = await getAvailability(o.editionId);
   return added.flatMap((a) => {
     const s = availability.sessions.find((x) => x.id === a.sessionId);
     if (!s?.capacity) return [];
-    return crossedThresholds(s.used, a.n, s.capacity).map((threshold) => capacityMessage({ edition: editionTitle, session: a.label, used: s.used, capacity: s.capacity!, threshold }));
+    // Con l'avviso, i bottoni per aggiungere posti o chiudere le vendite (con conferma, solo per chi può).
+    const keyboard: InlineKeyboard = { inline_keyboard: [sessionButtons({ id: a.sessionId!, label: a.label, status: a.status, capacity: s.capacity }, false)] };
+    return crossedThresholds(s.used, a.n, s.capacity).map((threshold) => ({
+      text: capacityMessage({ edition: editionTitle, session: a.label, used: s.used, capacity: s.capacity!, threshold }),
+      keyboard,
+    }));
   });
+}
+
+/** `/casse`: turni aperti (con le vendite finora) e chiusure Z di oggi di un'edizione. */
+export async function registersReport(e: Pick<EditionRef, 'id' | 'title'>): Promise<string> {
+  const db = getDb();
+  const shifts = await db
+    .select({
+      id: cashSessions.id,
+      register: cashRegisters.name,
+      openedAt: cashSessions.openedAt,
+      closedAt: cashSessions.closedAt,
+      z: cashSessions.zReportNumber,
+      totals: cashSessions.zTotals,
+      difference: cashSessions.differenceCents,
+    })
+    .from(cashSessions)
+    .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.registerId))
+    .where(and(eq(cashSessions.editionId, e.id), sql`(${cashSessions.closedAt} is null or ${today(cashSessions.closedAt)})`))
+    .orderBy(cashRegisters.name, cashSessions.openedAt);
+  if (!shifts.length) return `ℹ️ ${escapeHtml(e.title)}: nessun turno di cassa aperto o chiuso oggi.`;
+  const open = shifts.filter((s) => !s.closedAt);
+  const sales = open.length
+    ? await db
+        .select({ shift: ordersV2.cashSessionId, sales: n, cents: sumOf(ordersV2.totalCents) })
+        .from(ordersV2)
+        .where(and(inArray(ordersV2.cashSessionId, open.map((s) => s.id)), inArray(ordersV2.status, [...SOLD_STATUSES]), isNull(ordersV2.deletedAt)))
+        .groupBy(ordersV2.cashSessionId)
+    : [];
+  const time = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+  const lines = shifts.map((s) => {
+    if (!s.closedAt) {
+      const x = sales.find((r) => r.shift === s.id);
+      return `🟢 <b>${escapeHtml(s.register)}</b>: aperta dalle ${time.format(s.openedAt)} · ${x?.sales ?? 0} vendite · ${formatMoney(x?.cents ?? 0)}`;
+    }
+    const diff = s.difference ?? 0;
+    const warn = diff === 0 ? '✅ contanti giusti' : `⚠️ differenza ${diff > 0 ? '+' : '−'}${formatMoney(Math.abs(diff))}`;
+    return `⚪ <b>${escapeHtml(s.register)}</b>: Z n. ${s.z ?? '?'} alle ${time.format(s.closedAt)} · ${formatMoney(s.totals?.netCents ?? 0)} · ${warn}`;
+  });
+  return `💶 <b>Casse · ${escapeHtml(e.title)}</b>\n\n${lines.join('\n')}`;
 }

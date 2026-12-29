@@ -53,3 +53,28 @@ export function capacityMessage(p: { edition: string; session: string; used: num
     ? `🔴 <b>Tutto esaurito</b> · ${escapeHtml(p.session)} (${escapeHtml(p.edition)}): ${p.used}/${p.capacity} posti.`
     : `🟠 <b>Data quasi piena</b> · ${escapeHtml(p.session)} (${escapeHtml(p.edition)}): ${p.used}/${p.capacity} posti, liberi ${Math.max(p.capacity - p.used, 0)}.`;
 }
+
+/** Resoconto della chiusura Z: incasso per metodo, vendite, annulli e differenza di cassa. */
+export function zReportMessage(p: {
+  edition: string;
+  registerName: string;
+  zReportNumber: number;
+  expectedCashCents: number;
+  countedCashCents: number;
+  differenceCents: number;
+  totals: { sales: number; voided: number; netCents: number; complimentaryCents: number; byMethod: Array<{ label: string; count: number; netCents: number }> } | null;
+}): string {
+  const head = `🧾 <b>Chiusura Z n. ${p.zReportNumber}</b> · ${escapeHtml(p.registerName)} (${escapeHtml(p.edition)})`;
+  const t = p.totals;
+  const body = t
+    ? `\n💰 Incasso: <b>${formatMoney(t.netCents)}</b> · ${t.sales} vendite${t.voided ? ` · ${t.voided} annullate` : ''}` +
+      (t.byMethod.length ? `\n${t.byMethod.map((m) => `▪️ ${escapeHtml(m.label)}: ${formatMoney(m.netCents)} (${m.count})`).join('\n')}` : '') +
+      (t.complimentaryCents ? `\n🎁 Omaggi: ${formatMoney(t.complimentaryCents)}` : '')
+    : '';
+  const sign = p.differenceCents > 0 ? '+' : '−';
+  const cash =
+    p.differenceCents === 0
+      ? `\n✅ Contanti: contati ${formatMoney(p.countedCashCents)}, come atteso.`
+      : `\n⚠️ <b>I conti non tornano</b>: attesi ${formatMoney(p.expectedCashCents)}, contati ${formatMoney(p.countedCashCents)} (${sign}${formatMoney(Math.abs(p.differenceCents))}).`;
+  return head + body + cash;
+}

@@ -10,6 +10,8 @@ import { sendTelegramNotification } from '@/lib/telegram';
 import { timingSafeEqual } from 'node:crypto';
 import { answerCommand, HELP_TEXT, isGenericCommand, parseCommand } from '@/server/domain/notifications/bot';
 import { allowedChatIds } from '@/server/domain/notifications/settings';
+import { handleNewsUpdate } from '@/server/domain/notifications/news-bot';
+import { handleBotAction } from '@/server/domain/notifications/bot-actions';
 
 /** Telegram invia il secret_token scelto in /api/telegram/setup in questo header. */
 function hasValidTelegramSecret(request: Request): boolean {
@@ -90,6 +92,12 @@ export async function POST(request: Request) {
   }
   try {
     const data = await request.json();
+
+    // /notizia e i suoi bottoni: valgono per le persone abilitate in Sistema › Notifiche, anche in
+    // chat privata con il bot (il controllo è sull'utente, non sulla chat).
+    if (await handleNewsUpdate(data)) return NextResponse.json({ ok: true });
+    // /cerca, /posti e i bottoni di ordini e posti: stessa regola, la persona collegata con i suoi permessi.
+    if (await handleBotAction(data)) return NextResponse.json({ ok: true });
 
     // Gestione messaggi standard
     if (data.message && data.message.text) {
@@ -192,17 +200,8 @@ export async function POST(request: Request) {
 
       // 5. Comando /start o /help
       if (cmd === '/start' || cmd === '/help') {
-        const helpReply = `🤖 <b>BOT PRO LOCO GASPERINA</b> 🤖\n\n` +
-          `Ecco i comandi disponibili per consultare dati e statistiche:\n\n` +
-          `🎃 <b>ZUCCALAND</b>\n` +
-          `▪️ /statszuccaland - Totali biglietti, tipologie, adesioni attività e presenze (bambini / adulti)\n` +
-          `▪️ /zuccalandperdata - Statistiche divise per data (10 e 11 Ottobre)\n\n` +
-          `🍷 <b>ASSAGGIA & PASSEGGIA</b>\n` +
-          `▪️ /stats - Statistiche biglietti, incasso e tipologie\n\n` +
-          `📦 <b>GESTIONE ORDINI</b>\n` +
-          `▪️ /ordini - Elenco degli ultimi 15 ordini pagati\n\n` +
-          `<i>Tutti i dati sono sincronizzati in tempo reale con il database.</i>\n\n` +
-          HELP_TEXT;
+        const helpReply = HELP_TEXT +
+          `\n\n🗂 <b>Comandi delle pagine di prima</b>: /statszuccaland, /zuccalandperdata, /stats (Assaggia e Passeggia), /ordini.`;
 
         await sendTelegramNotification(helpReply, chatId);
         return NextResponse.json({ ok: true });

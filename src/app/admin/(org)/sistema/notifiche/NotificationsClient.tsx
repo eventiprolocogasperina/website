@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { SettingsLayout } from '@/components/admin/settings/SettingsLayout';
 import { useSettingsForm } from '@/components/admin/settings/useSettingsForm';
-import { AnnotatedSection, Button, Card, ContextualSaveBar, Field, IconButton, Input, PageHeader } from '@/components/ui';
+import { AnnotatedSection, Button, Card, ContextualSaveBar, Field, IconButton, Input, PageHeader, Select } from '@/components/ui';
 import type { SectionValues } from '@/server/domain/settings';
 import { EditionNotifications, type EditionRow, type TypeInfo } from './EditionNotifications';
 import { SecretBadge } from './SecretBadge';
@@ -19,11 +19,12 @@ const SECTIONS = [
   { id: 'rinvio', label: 'Rinvio (pagine di oggi)' },
 ];
 
-export function NotificationsClient({ initial, editions, types, secrets }: { initial: Initial; editions: EditionRow[]; types: TypeInfo[]; secrets: Secrets }) {
+export function NotificationsClient({ initial, editions, types, secrets, users }: { initial: Initial; editions: EditionRow[]; types: TypeInfo[]; secrets: Secrets; users: Array<{ id: string; name: string }> }) {
   const form = useSettingsForm(initial as unknown as Record<'telegram' | 'whatsapp', Record<string, unknown>>);
   const t = form.values.telegram as Initial['telegram'];
   const setT = (patch: Partial<Initial['telegram']>) => form.set('telegram', patch);
   const chats = t.telegram_allowed_chats;
+  const people = t.telegram_users;
 
   return (
     <>
@@ -54,19 +55,30 @@ export function NotificationsClient({ initial, editions, types, secrets }: { ini
                 <p className="text-body text-muted">
                   Solo queste chat (più quella degli avvisi) possono usare /stats, /ordini e /edizioni. Per l’ID, scrivi un messaggio al bot e chiedi a chi gestisce il sito.
                 </p>
-                {chats.map((c, i) => (
+                <IdList items={chats} max={10} onChange={(v) => setT({ telegram_allowed_chats: v })} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <p className="text-label font-medium text-fg">Persone collegate</p>
+                <p className="text-body text-muted">
+                  Per i comandi che cercano ordini o cambiano dati (/notizia, /cerca, /posti e i loro bottoni) il bot riconosce la persona, non la chat, e agisce con i ruoli del suo utente dell’admin: pubblica chi può modificare i contenuti, cerca e rimanda biglietti chi gestisce gli ordini, cambia posti chi modifica il catalogo. Per sapere l’ID, la persona scrive /cerca al bot: se non è collegata, il bot glielo dice.
+                </p>
+                {people.map((p, i) => (
                   <div key={i} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                    <Field label="ID della chat">
-                      <Input value={c.id} onChange={(e) => setT({ telegram_allowed_chats: chats.map((x, j) => (j === i ? { ...x, id: e.target.value.trim() } : x)) })} inputMode="numeric" />
+                    <Field label="ID utente Telegram">
+                      <Input value={p.id} onChange={(e) => setT({ telegram_users: people.map((x, j) => (j === i ? { ...x, id: e.target.value.trim() } : x)) })} inputMode="numeric" />
                     </Field>
-                    <Field label="Nome (per riconoscerla)">
-                      <Input value={c.label} onChange={(e) => setT({ telegram_allowed_chats: chats.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+                    <Field label="Utente dell’admin">
+                      <Select
+                        value={p.userId || undefined}
+                        onValueChange={(v) => setT({ telegram_users: people.map((x, j) => (j === i ? { ...x, userId: v } : x)) })}
+                        options={users.map((u) => ({ value: u.id, label: u.name }))}
+                      />
                     </Field>
-                    <IconButton icon={Trash2} label={`Togli la chat ${c.label || c.id}`} onClick={() => setT({ telegram_allowed_chats: chats.filter((_, j) => j !== i) })} />
+                    <IconButton icon={Trash2} label={`Togli la persona ${p.id}`} onClick={() => setT({ telegram_users: people.filter((_, j) => j !== i) })} />
                   </div>
                 ))}
-                <Button variant="secondary" icon={Plus} className="self-start" disabled={chats.length >= 10} onClick={() => setT({ telegram_allowed_chats: [...chats, { id: '', label: '' }] })}>
-                  Aggiungi chat
+                <Button variant="secondary" icon={Plus} className="self-start" disabled={people.length >= 30} onClick={() => setT({ telegram_users: [...people, { id: '', userId: '' }] })}>
+                  Collega una persona
                 </Button>
               </div>
             </div>
@@ -79,6 +91,29 @@ export function NotificationsClient({ initial, editions, types, secrets }: { ini
         </Card>
         <WhatsappSection form={form} secrets={secrets} />
       </SettingsLayout>
+    </>
+  );
+}
+
+type IdItem = { id: string; label: string };
+
+function IdList({ items, max, onChange }: { items: IdItem[]; max: number; onChange: (v: IdItem[]) => void }) {
+  return (
+    <>
+      {items.map((c, i) => (
+        <div key={i} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <Field label="ID della chat">
+            <Input value={c.id} onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, id: e.target.value.trim() } : x)))} inputMode="numeric" />
+          </Field>
+          <Field label="Nome (per riconoscerla)">
+            <Input value={c.label} onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+          </Field>
+          <IconButton icon={Trash2} label={`Togli la chat ${c.label || c.id}`} onClick={() => onChange(items.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      <Button variant="secondary" icon={Plus} className="self-start" disabled={items.length >= max} onClick={() => onChange([...items, { id: '', label: '' }])}>
+        Aggiungi chat
+      </Button>
     </>
   );
 }

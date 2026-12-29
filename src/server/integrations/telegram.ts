@@ -6,10 +6,12 @@ import { log } from '@/server/log';
  * e nei test il token è vuoto e non parte nessuna chiamata. I test sostituiscono il client con
  * `setTelegramClient`. Il token non compare mai nei log (§18.8).
  */
-export type TelegramClient = { sendMessage(chatId: string, text: string): Promise<boolean> };
+/** Bottoni sotto il messaggio (inline keyboard di Telegram). */
+export type InlineKeyboard = { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> };
+export type TelegramClient = { sendMessage(chatId: string, text: string, opts?: { replyMarkup?: InlineKeyboard }): Promise<boolean> };
 
 const httpClient: TelegramClient = {
-  async sendMessage(chatId, text) {
+  async sendMessage(chatId, text, opts) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     // Sul Preview di Vercel niente messaggi al gruppo vero, salvo PREVIEW_ALLOW_TELEGRAM=1.
     if (process.env.VERCEL_ENV === 'preview' && process.env.PREVIEW_ALLOW_TELEGRAM !== '1') return false;
@@ -21,7 +23,7 @@ const httpClient: TelegramClient = {
       const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+        body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(opts?.replyMarkup ? { reply_markup: opts.replyMarkup } : {}) }),
       });
       // Solo warn: un errore qui farebbe partire un allarme, che passerebbe di nuovo da qui.
       if (!res.ok) log.warn('Invio Telegram non riuscito', { status: res.status });
