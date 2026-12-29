@@ -7,6 +7,8 @@ import { siteUrl } from '@/server/email/send';
 import { publish } from '@/server/domain/events';
 import { log } from '@/server/log';
 import { recordPayment } from '@/server/domain/payments';
+import { processFeeResult } from '@/server/domain/soci';
+import { isFeeCode } from '@/lib/soci/rules';
 import { attemptCodTrans, orderCodeFromCodTrans, outcomeOf, requestMac, toImporto, verifyResultMac, type NexiOutcome } from './mac';
 
 export * from './mac';
@@ -92,6 +94,7 @@ const RAW_FIELDS = ['codTrans', 'esito', 'importo', 'divisa', 'data', 'orario', 
 
 export type NexiResult =
   | { ok: false; reason: 'mac' | 'unknown_order' }
+  | { ok: true; outcome: NexiOutcome | 'amount_mismatch'; fee: { token: string } }
   | { ok: true; outcome: NexiOutcome | 'amount_mismatch'; order: { id: string; code: string; accessToken: string; edition: string; status: string } };
 
 /**
@@ -110,6 +113,17 @@ export async function processResult(params: Record<string, string | undefined>, 
   }
   const compact = orderCodeFromCodTrans(codTrans);
   const code = compact ? `${compact.slice(0, -4)}-${compact.slice(-4)}` : null;
+  // Quota di un socio (codice "SOC27-XXXX"): stesso circuito, registro diverso.
+  if (code && isFeeCode(code)) {
+    const outcome = outcomeOf(params.esito);
+    const raw = { ...Object.fromEntries(RAW_FIELDS.filter((f) => params[f] !== undefined).map((f) => [f, params[f]])), fonte: source };
+    const r = await processFeeResult(code, outcome, Number(params.importo), params.divisa, `nexi:${codTrans}`, raw);
+    if (!r) {
+      log.error('Esito Nexi per una quota che non esiste', { source, codTrans });
+      return { ok: false, reason: 'unknown_order' };
+    }
+    return { ok: true, outcome: r.outcome, fee: { token: r.token } };
+  }
   const [order] = code
     ? await getDb()
         .select({ id: ordersV2.id, code: ordersV2.code, accessToken: ordersV2.accessToken, totalCents: ordersV2.totalCents, status: ordersV2.status, edition: editions.slug })

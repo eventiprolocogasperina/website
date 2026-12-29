@@ -102,6 +102,19 @@ describe('priceCart (catalogo delle edizioni)', () => {
     expect(code(() => priceCart({ ...base, products, lines: [lines[0]], discount: discount({ appliesToProductIds: ['p2'] }) }))).toBe('DISCOUNT_INVALID');
   });
 
+  it('con maxUnits sconta solo le unità più care fino a quel numero (codice socio: un biglietto)', () => {
+    const products = [product(), product({ id: 'p2', name: 'Ridotto', priceCents: 300 })];
+    const lines = [
+      { productId: 'p2', quantity: 2 },
+      { productId: 'p1', quantity: 3 },
+    ];
+    const one = priceCart({ ...base, products, lines, discount: discount({ value: 50, maxUnits: 1 }) });
+    expect(one.discountCents).toBe(250);
+    expect(one.lines.map((l) => l.discountCents)).toEqual([0, 250]);
+    const fixed = priceCart({ ...base, products, lines, discount: discount({ kind: 'fixed', value: 2000, maxUnits: 1, appliesToProductIds: ['p2'] }) });
+    expect(fixed.discountCents).toBe(300);
+  });
+
   it('valida lo sconto: attivo, edizione, periodo, utilizzi', () => {
     const now = new Date('2026-10-20T10:00:00Z');
     expect(discountProblem(discount(), ED, now)).toBeNull();

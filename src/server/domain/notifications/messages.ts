@@ -23,6 +23,13 @@ export function amountMismatchMessage(p: { code: string; edition: string; paidCe
   );
 }
 
+/** Quote dei soci: solo codice e importo, mai il nome di chi fa domanda (§18.11). */
+export function membershipMessage(p: { code: string; totalCents: number; kind: 'application' | 'renewal' | 'cash_application' }): string {
+  if (p.kind === 'cash_application') return `🪪 <b>Domanda socio ${escapeHtml(p.code)}</b>: quota di ${formatMoney(p.totalCents)} da incassare in contanti. Segnala pagata in Admin › Soci.`;
+  if (p.kind === 'application') return `🪪 <b>Nuova domanda socio ${escapeHtml(p.code)}</b>: quota di ${formatMoney(p.totalCents)} pagata. Da valutare in Admin › Soci.`;
+  return `🪪 <b>Quota socio rinnovata</b> · ${escapeHtml(p.code)}, ${formatMoney(p.totalCents)}.`;
+}
+
 export function refundRequestedMessage(p: { code: string; edition: string; amountCents: number }): string {
   return `↩️ <b>Richiesta di rimborso</b> · ordine ${escapeHtml(p.code)} (${escapeHtml(p.edition)}), ${formatMoney(p.amountCents)}.`;
 }

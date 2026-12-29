@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { romeDateTime } from '@/lib/dates';
 import type { Ctx } from '@/server/auth/context-shared';
@@ -40,7 +40,8 @@ async function loadCatalog(editionId: string): Promise<Catalog> {
     db.select().from(sessions).where(eq(sessions.editionId, editionId)).orderBy(asc(sessions.startsAt), asc(sessions.sort)),
     db.select().from(products).where(eq(products.editionId, editionId)).orderBy(asc(products.sort), asc(products.name)),
     db.select().from(quotas).where(eq(quotas.editionId, editionId)).orderBy(asc(quotas.name)),
-    db.select().from(discountsV2).where(eq(discountsV2.editionId, editionId)).orderBy(asc(discountsV2.code)),
+    // I codici personali dei soci hanno la loro pagina (modulo member-codes): qui solo quelli dello staff.
+    db.select().from(discountsV2).where(and(eq(discountsV2.editionId, editionId), isNull(discountsV2.memberId))).orderBy(asc(discountsV2.code)),
   ]);
   const links = q.length ? await db.select().from(quotaProducts).where(inArray(quotaProducts.quotaId, q.map((x) => x.id))) : [];
   return { sessions: s, products: p, quotas: q.map((x) => ({ ...x, productIds: links.filter((l) => l.quotaId === x.id).map((l) => l.productId) })), discounts: d };

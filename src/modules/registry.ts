@@ -4,6 +4,7 @@ import { broadcast } from './broadcast/module';
 import { departments } from './departments/module';
 import { freeBooking } from './free-booking/module';
 import { invites } from './invites/module';
+import { memberCodes } from './member-codes/module';
 import { landingPage } from './landing-page/module';
 import { paylink } from './paylink/module';
 import { postponement } from './postponement/module';
@@ -28,6 +29,7 @@ export const MODULES: EditionModule[] = [
   paylink,
   broadcast,
   waitlist,
+  memberCodes,
 ] as EditionModule[];
 
 export const MODULE_KEYS = MODULES.map((m) => m.key);

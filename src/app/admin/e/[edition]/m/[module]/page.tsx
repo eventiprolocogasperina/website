@@ -3,6 +3,7 @@ import ReviewsPage from '@/components/admin/legacy/ReviewsPage';
 import { ActivitiesPage } from '@/components/admin/modules/ActivitiesPage';
 import { BroadcastPage } from '@/components/admin/modules/BroadcastPage';
 import { PostponementPage } from '@/components/admin/modules/PostponementPage';
+import { MemberCodesPage } from '@/components/admin/modules/MemberCodesPage';
 import { WaitlistPage } from '@/components/admin/modules/WaitlistPage';
 import ZuccalandInvitesPage from '@/components/admin/legacy/ZuccalandInvitesPage';
 import ZuccalandPhotosPage from '@/components/admin/legacy/ZuccalandPhotosPage';
@@ -21,6 +22,7 @@ const PAGES: Partial<Record<EditionModule, (edition: string) => React.ReactNode>
   'visitor-photos': () => <ZuccalandPhotosPage />,
   reviews: () => <ReviewsPage />,
   waitlist: (edition) => <WaitlistPage edition={edition} />,
+  'member-codes': (edition) => <MemberCodesPage edition={edition} />,
 };
 
 async function resolve({ params }: Props) {

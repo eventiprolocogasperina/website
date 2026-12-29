@@ -183,6 +183,13 @@
       "when": 1798398636556,
       "tag": "0025_ricevute_destinatario",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798547026378,
+      "tag": "0026_soci",
+      "breakpoints": true
     }
   ]
 }

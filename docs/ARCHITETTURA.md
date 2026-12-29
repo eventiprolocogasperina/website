@@ -368,6 +368,7 @@ export interface EditionModule<S extends z.ZodTypeAny> {
 | `landing-page` | Pagina dedicata | pagina a blocchi sotto il percorso del format | `ZuccalandClient.tsx`, pagine A&P |
 | `paylink` | Pagamento con link | ordini creati dall'admin e pagati via link | `/admin/orders/pay-by-link` |
 | `broadcast` | Messaggi ai partecipanti | invio WhatsApp ed email a un segmento | `/api/admin/whatsapp/send-broadcast` |
+| `member-codes` | Codici soci | un codice personale per ogni socio in regola con la quota dell'anno dell'evento: un uso, un biglietto, solo con l'email del socio; email solo dal pulsante | — |
 | `waitlist` | Lista d'attesa | iscrizione dalla pagina d'acquisto quando l'edizione o una data è esaurita; elenco, stati e CSV nell'admin; **nessuna email** | — |
 
 **Regole dei moduli**:
@@ -986,6 +987,7 @@ Queste regole non si violano mai, nemmeno temporaneamente:
 
 ---
 | 2026-12-29 | Bot Telegram con azioni: i comandi di lettura valgono per chat autorizzata; quelli che cercano ordini o cambiano dati (`/cerca`, `/posti`, `/notizia` e i bottoni) per persona, tramite `telegram_users` (ID utente Telegram → utente dell'admin, Sistema › Notifiche, `settings.manage`), con i ruoli di quell'utente e il suo nome nel registro. Ogni bottone che cambia dati chiede conferma; le risposte hanno solo codici, stati e importi (§18.11) anche se si cerca per nome. Nessuna tabella per le bozze di `/notizia` (la bozza è il messaggio di anteprima); foto scaricata dal server e caricata su Cloudinary come dati, mai l'URL con il token. Il tipo di avviso `cashDifference` diventa "Chiusura di cassa": resoconto a ogni Z, non solo con differenza | Niccolo |
+| 2026-12-29 | Area soci (migrazione 0026): `association_members` è anche il libro soci (art. 15 CTS), `membership_fees` le quote per anno. La quota si versa con la domanda, con carta (Nexi, codice `SOCyy-XXXX` riconosciuto da `processResult`) o in contanti segnati dall'admin; la domanda diventa "da valutare" solo a quota pagata. Ammissione o rifiuto motivato in Admin › Soci (`members.manage`, art. 23 CTS); al rifiuto la quota passa "da restituire" e si segna restituita a mano. Numero di socio progressivo e mai riusato. Ricevuta della quota nella stessa numerazione annuale dei contributi. Area personale `/soci/<token>` con link via email (nessuna password), tessera con QR verso `/soci/tessera/<firma>` che mostra solo nome, numero e validità. Codici soci: modulo `member-codes`, `discounts_v2.member_id` e `max_units`; sconto deciso per edizione (0 = nessun codice). Dal 1° dicembre la quota è dell'anno dopo. Tessera UNPLI cartacea solo su richiesta. Telegram: solo codice e importo | Niccolo |
 
 ## 20. Domande aperte
 

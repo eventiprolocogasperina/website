@@ -41,6 +41,7 @@ const NODES: Array<Pick<MapNode, 'id' | 'label' | 'role'>> = [
 /** Testo del log → nodo. La prima regola che corrisponde vince; il resto va in "Altro". */
 const ERROR_RULES: Array<[RegExp, NodeId]> = [
   [/email|resend/i, 'email'],
+  [/quota soci/i, 'pagamenti'],
   [/nexi|pagamento/i, 'pagamenti'],
   [/scanner/i, 'ingresso'],
   [/cassa/i, 'cassa'],

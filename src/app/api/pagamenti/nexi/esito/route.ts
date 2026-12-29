@@ -8,8 +8,10 @@ export const dynamic = 'force-dynamic';
 async function handle(params: Record<string, string>) {
   const result = await processResult(params, 'browser');
   if (!result.ok) return NextResponse.redirect(`${siteUrl()}/acquista/esito-non-valido`, 303);
-  const { order, outcome } = result;
+  const { outcome } = result;
   const esito = outcome === 'succeeded' ? '' : `?esito=${outcome === 'cancelled' ? 'annullato' : outcome === 'pending' ? 'in-attesa' : outcome === 'amount_mismatch' ? 'verifica' : 'rifiutato'}`;
+  if ('fee' in result) return NextResponse.redirect(`${siteUrl()}/soci/${result.fee.token}${esito || '?esito=pagato'}`, 303);
+  const { order } = result;
   return NextResponse.redirect(`${siteUrl()}/acquista/${order.edition}/conferma/${order.accessToken}${esito}`, 303);
 }
 
