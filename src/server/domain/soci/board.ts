@@ -4,7 +4,8 @@ import { z } from 'zod';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can } from '@/server/auth/permissions';
 import { getDb } from '@/server/db/client';
-import { associationMembers, editions, memberBoard, memberMeetingReplies, memberVolunteers, sessions } from '@/server/db/schema';
+import { associationMembers, editions, memberBoard, memberMeetingReplies, memberVolunteers, membershipFees, sessions } from '@/server/db/schema';
+import { voteRight } from './area';
 import { audit } from '@/server/domain/audit';
 import { sendLoggedEmail } from '@/server/domain/email-templates/log';
 import { DomainError } from '@/server/domain/errors';
@@ -29,7 +30,8 @@ export type BoardRow = {
   fileName: string | null;
   fileSize: number | null;
   publishedAt: string | null;
-  replies: { present: number; delegate: number; absent: number; list: Array<{ name: string; reply: string; delegateTo: string | null }> };
+  /** `votes`: presenti e deleghe con diritto di voto (art. 7.1). */
+  replies: { present: number; delegate: number; absent: number; votes: number; list: Array<{ name: string; reply: string; delegateTo: string | null; canVote: boolean }> };
 };
 
 export async function listBoard(ctx: Ctx): Promise<BoardRow[]> {
@@ -42,20 +44,28 @@ export async function listBoard(ctx: Ctx): Promise<BoardRow[]> {
   const meetings = posts.filter((p) => p.kind === 'meeting').map((p) => p.id);
   const replies = meetings.length
     ? await db
-        .select({ postId: memberMeetingReplies.postId, reply: memberMeetingReplies.reply, delegateTo: memberMeetingReplies.delegateTo, first: associationMembers.firstName, last: associationMembers.lastName })
+        .select({ postId: memberMeetingReplies.postId, memberId: memberMeetingReplies.memberId, reply: memberMeetingReplies.reply, delegateTo: memberMeetingReplies.delegateTo, first: associationMembers.firstName, last: associationMembers.lastName, status: associationMembers.status, admittedAt: associationMembers.admittedAt })
         .from(memberMeetingReplies)
         .innerJoin(associationMembers, eq(associationMembers.id, memberMeetingReplies.memberId))
         .where(inArray(memberMeetingReplies.postId, meetings))
         .orderBy(asc(associationMembers.lastName))
     : [];
+  const ids = [...new Set(replies.map((r) => r.memberId))];
+  const paid = ids.length ? await db.select({ memberId: membershipFees.memberId, year: membershipFees.year }).from(membershipFees).where(and(inArray(membershipFees.memberId, ids), eq(membershipFees.status, 'paid'))) : [];
   return posts.map((p) => {
-    const own = replies.filter((r) => r.postId === p.id);
+    const own = replies.map((r) => ({ ...r, canVote: r.postId === p.id && voteRight(r, paid.filter((x) => x.memberId === r.memberId).map((x) => x.year), p.meetingAt).canVote })).filter((r) => r.postId === p.id);
     const n = (k: string) => own.filter((r) => r.reply === k).length;
     return {
       ...p,
       meetingAt: p.meetingAt?.toISOString() ?? null,
       publishedAt: p.publishedAt?.toISOString() ?? null,
-      replies: { present: n('present'), delegate: n('delegate'), absent: n('absent'), list: own.map((r) => ({ name: `${r.last} ${r.first}`, reply: r.reply, delegateTo: r.delegateTo })) },
+      replies: {
+        present: n('present'),
+        delegate: n('delegate'),
+        absent: n('absent'),
+        votes: own.filter((r) => r.canVote && r.reply !== 'absent').length,
+        list: own.map((r) => ({ name: `${r.last} ${r.first}`, reply: r.reply, delegateTo: r.delegateTo, canVote: r.canVote })),
+      },
     };
   });
 }

@@ -4,7 +4,7 @@
  * admin restano con il layout di prima.
  */
 const EXACT = ['/', '/soci', '/scopri-gasperina', '/eventi', '/notizie', '/media', '/associazione', '/iscriviti', '/sponsor', '/contatti', '/trasparenza', '/privacy'];
-const PREFIX = ['/notizie/', '/soci/'];
+const PREFIX = ['/notizie/', '/soci/', '/iscriviti/'];
 
 export function isRedesignedPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
