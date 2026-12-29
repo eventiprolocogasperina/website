@@ -13,3 +13,4 @@ export * from './rendiconto';
 export * from './waitlist';
 export * from './receipts';
 export * from './soci';
+export * from './riunioni';

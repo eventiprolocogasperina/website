@@ -3,6 +3,8 @@ import { Badge, Card, PageHeader } from '@/components/ui';
 import { getAdminCtx } from '@/server/auth/context';
 import { ROLE_LABELS } from '@/server/auth/roles';
 import { getOwnProfile } from '@/server/domain/users';
+import { getOwnAiKeyStatus } from '@/server/domain/riunioni/ai';
+import { AiKeyForm } from './AiKeyForm';
 import { PinForm } from './PinForm';
 
 export const metadata = { title: 'Profilo' };
@@ -18,6 +20,7 @@ export default async function ProfilePage() {
     );
   }
   const me = await getOwnProfile(ctx);
+  const ai = await getOwnAiKeyStatus(ctx);
   return (
     <AdminPage className="max-w-2xl">
       <PageHeader title="Profilo" subtitle={me.email ?? me.name} />
@@ -34,6 +37,14 @@ export default async function ProfilePage() {
         className="mt-4"
       >
         <PinForm hasPin={me.hasPin} locked={me.pinLocked} />
+      </Card>
+      <Card
+        id="claude"
+        title="Claude per verbali e ordini del giorno"
+        description="La tua chiave API personale di Claude (Anthropic). La usi solo tu, in Riunioni, per la bozza del verbale e l’ordine del giorno suggerito; i costi vanno sul tuo account Anthropic. Si crea su platform.claude.com, in API keys. La salviamo cifrata e non la mostriamo più."
+        className="mt-4"
+      >
+        <AiKeyForm {...ai} />
       </Card>
     </AdminPage>
   );

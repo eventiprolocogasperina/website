@@ -5,6 +5,8 @@ import { getAdminCtx } from '@/server/auth/context';
 import { isDomainError } from '@/server/domain/errors';
 import { setOwnPin } from '@/server/domain/users';
 import { log } from '@/server/log';
+import { runAction } from '@/server/admin/run-action';
+import { deleteOwnAiKey, setOwnAiKey } from '@/server/domain/riunioni/ai';
 
 export async function setOwnPinAction(pin: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const ctx = await getAdminCtx();
@@ -18,4 +20,11 @@ export async function setOwnPinAction(pin: string): Promise<{ ok: true } | { ok:
     log.error('PIN personale non salvato', { error });
     return { ok: false, error: 'Si è verificato un errore. Riprova tra poco.' };
   }
+}
+
+export async function setOwnAiKeyAction(key: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  return runAction(['/admin/profilo', '/admin/riunioni'], (ctx) => setOwnAiKey(ctx, key).then(() => undefined));
+}
+export async function deleteOwnAiKeyAction(): Promise<{ ok: true } | { ok: false; error: string }> {
+  return runAction(['/admin/profilo', '/admin/riunioni'], (ctx) => deleteOwnAiKey(ctx));
 }
