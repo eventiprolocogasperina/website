@@ -76,9 +76,11 @@ export async function requestLoginCode(emailInput: string, now = new Date()): Pr
   await db().insert(memberLoginCodes).values({ email, codeHash: hashCode(email, code), expiresAt: new Date(now.getTime() + 10 * 60_000) });
   await sendLoggedEmail(
     actionEmail({
+      sender: 'iscrizioni',
       to: email,
       subject: `${code} è il tuo codice per l’area soci`,
-      intro: `Il tuo codice di accesso all’area soci della Pro Loco Gasperina è ${code}. Vale 10 minuti.`,
+      intro: 'Ecco il codice per entrare nell’area soci. Scrivilo nella pagina da cui l’hai chiesto: vale 10 minuti.',
+      highlight: { label: 'Il tuo codice', value: code },
       outro: 'Se non l’hai chiesto tu, ignora questa email.',
     }),
     { templateKey: 'membership.login_code' },

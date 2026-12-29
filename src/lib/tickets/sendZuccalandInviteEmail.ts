@@ -168,7 +168,7 @@ export async function sendZuccalandInviteEmail(params: ZuccalandInviteParams): P
     }
 
     const { error } = await resend.emails.send({
-      from: 'Pro Loco Gasperina <biglietti@prolocogasperina.it>',
+      from: 'Pro Loco Gasperina <info@prolocogasperina.it>',
       to: recipientEmail,
       replyTo: 'info@prolocogasperina.it',
       subject: `✨ Il tuo Pass d'Ingresso Ufficiale per Zuccaland 2026! 🎃`,

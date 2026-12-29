@@ -158,7 +158,7 @@ export async function POST(request: Request) {
         );
 
         const { data, error } = await resend.emails.send({
-          from: 'Pro Loco Gasperina <biglietti@prolocogasperina.it>',
+          from: 'Pro Loco Gasperina <info@prolocogasperina.it>',
           to: recipient.email,
           replyTo: 'info@prolocogasperina.it',
           subject: finalSubject,

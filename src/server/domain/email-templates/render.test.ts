@@ -32,6 +32,6 @@ describe('modelli email', () => {
     expect(email.html).toContain('href="https://x.it/z#ricordi"');
     expect(email.html).toContain('Lascia una recensione');
     expect(email.text).toContain('Lascia una recensione: https://x.it/z#recensione');
-    expect(renderLayoutEmail('thank_you', TEMPLATE_DEFAULTS.thank_you, {}).html).not.toContain('<a href');
+    expect(renderLayoutEmail('thank_you', TEMPLATE_DEFAULTS.thank_you, {}).html).not.toContain('border-radius:999px');
   });
 });

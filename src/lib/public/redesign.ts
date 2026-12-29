@@ -3,8 +3,8 @@
  * Passeggia), le schede dei singoli eventi (/eventi/[slug], con la prenotazione), checkout, biglietti e
  * admin restano con il layout di prima.
  */
-const EXACT = ['/', '/scopri-gasperina', '/eventi', '/notizie', '/media', '/associazione', '/iscriviti', '/sponsor', '/contatti', '/trasparenza', '/privacy'];
-const PREFIX = ['/notizie/'];
+const EXACT = ['/', '/soci', '/scopri-gasperina', '/eventi', '/notizie', '/media', '/associazione', '/iscriviti', '/sponsor', '/contatti', '/trasparenza', '/privacy'];
+const PREFIX = ['/notizie/', '/soci/'];
 
 export function isRedesignedPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
