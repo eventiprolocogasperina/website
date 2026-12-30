@@ -211,6 +211,13 @@
       "when": 1798555318533,
       "tag": "0029_soci_statuto",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798635279141,
+      "tag": "0030_merchandise",
+      "breakpoints": true
     }
   ]
 }

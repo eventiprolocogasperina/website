@@ -350,6 +350,13 @@ stateDiagram-v2
   paid --> cancelled: annullato dopo il rimborso
   </pre></div>
   <p class="cap">Annullare un ordine con un importo ancora pagato non è permesso: prima va rimborsato. Un rimborso totale rende nulli i biglietti, uno parziale li lascia validi.</p>
+  <h3>Merchandising <span class="badge b-new">Nuovo</span></h3>
+  <ul>
+    <li><b>Admin › Associazione › Merchandising</b> (<code>inventory.read</code>; catalogo e magazzino <code>inventory.write</code>): articoli con varianti (<code>merch_items</code>, <code>merch_variants</code>) e un solo magazzino. I pezzi non si salvano: carichi e rettifiche (<code>merch_movements</code>) meno i pezzi venduti agli eventi e quelli consegnati a mano.</li>
+    <li><b>Prenotazioni e vendite a mano</b>: ordini veri nell'edizione nascosta <code>merchandising</code> (pubblicata, "Solo cassa", fuori da <code>listEditions</code>), creati con bozza → conferma dell'admin (contanti = pagato; altrimenti in attesa senza scadenza, poi "Segna come pagato" per POS o bonifico). Contatto anche senza email e consegna in <code>merch_orders</code>. Numero, ricevuta, rimborso e Modello D come ogni ordine.</li>
+    <li><b>Agli eventi</b>: "Porta a un evento" aggiunge al catalogo dell'edizione un prodotto di cassa per variante con <code>products.merch_variant_id</code>; i prodotti merch già esistenti si collegano dalla stessa pagina. La cassa e il checkout non cambiano: la scheda conta le righe pagate di quei prodotti. Il magazzino non blocca le vendite: il disponibile può andare sotto zero (pezzi da ordinare).</li>
+    <li><b>Modello D</b>: le vendite agli eventi restano nella sezione dell'evento; quelle a mano nella sezione dell'edizione "Merchandising", scelta nella scheda Eventi del rendiconto.</li>
+  </ul>
 </section>
 
 <section id="biglietti">
