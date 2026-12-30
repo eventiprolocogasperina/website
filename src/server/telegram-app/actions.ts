@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { COST_CATEGORIES, COST_PAYMENT_METHODS } from '@/lib/costs';
 import { romeDateKey } from '@/lib/dates';
 import { parseDiscountRequest, type DiscountDraft } from '@/lib/discounts/quick';
+import type { TgOrderCreated } from '@/lib/telegram-app/types';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can } from '@/server/auth/permissions';
 import { getDb } from '@/server/db/client';
@@ -57,6 +58,67 @@ export async function resend(ctx: Ctx, body: unknown) {
   const { resendTickets } = await import('@/server/domain/orders');
   await resendTickets(ctx, { orderId });
   return { ok: true };
+}
+
+// ─── Crea: nuovo ordine ───────────────────────────────────────────────────────
+
+const OrderBody = z
+  .object({
+    editionId: z.uuid(),
+    sessionId: z.uuid().nullish(),
+    lines: z.array(z.object({ productId: z.uuid(), quantity: z.number().int().min(1).max(50) })).min(1, 'Scegli almeno un prodotto.').max(20),
+    customer: z.object({ name: z.string().trim().max(120), email: z.string().trim().max(200), phone: z.string().trim().max(30) }).partial().nullish(),
+    discountCode: z.string().trim().max(40).nullish(),
+    note: z.string().trim().max(500).nullish(),
+    /** `paylink`: in attesa, il cliente riceve l'email con il link. Altrimenti: pagato ora con questo metodo. */
+    mode: z.enum(['paylink', 'cash', 'card_pos', 'bank_transfer']),
+    sendTickets: z.boolean().default(false),
+    idempotencyKey: z.string().trim().min(8).max(100),
+  })
+  .superRefine((v, c) => {
+    if (v.mode === 'paylink' && !v.customer?.email) c.addIssue({ code: 'custom', path: ['customer'], message: 'Per il link di pagamento serve l’email del cliente.' });
+  });
+
+/**
+ * Ordine dalla Mini App, come "Nuovo ordine" dell'admin: prezzi, sconto e posti li calcola il server
+ * (createOrder controlla orders.edit e il modulo pay-link). Con il link di pagamento parte l'email al
+ * cliente; con "pagato" i biglietti partono solo se chi crea l'ordine lo chiede (e può rimandarli).
+ */
+export async function createOrderFromApp(ctx: Ctx, body: unknown): Promise<TgOrderCreated> {
+  const data = OrderBody.parse(body);
+  const { createOrder, resendTickets } = await import('@/server/domain/orders');
+  const { addOrderNote } = await import('@/server/domain/orders/admin');
+  const c = data.customer;
+  const customer = c?.email ? { email: c.email, name: c.name || null, phone: c.phone || null } : null;
+  const base = {
+    editionId: data.editionId,
+    lines: data.lines.map((l) => ({ ...l, sessionId: data.sessionId ?? null })),
+    sessionId: data.sessionId ?? null,
+    customer,
+    discountCode: data.discountCode || null,
+    idempotencyKey: data.idempotencyKey,
+  };
+  const res = data.mode === 'paylink' ? await (await import('@/modules/paylink/server')).createPaylinkOrder(ctx, base) : await createOrder(ctx, { ...base, channel: 'admin', payNow: data.mode });
+  // Doppio invio: stesso ordine, niente seconda email.
+  if (!res.created) return { code: res.code, status: res.status, totalCents: res.totalCents, emailSent: null, payUrl: null };
+  await addOrderNote(ctx, { orderId: res.id, body: ['Creato dalla Mini App Telegram', data.note].filter(Boolean).join(' · ') });
+
+  let emailSent: boolean | null = null;
+  let link: string | null = null;
+  try {
+    if (data.mode === 'paylink' && res.status === 'pending') {
+      const { payUrl, sendPaylinkEmail } = await import('@/server/email/paylink');
+      link = payUrl(res.accessToken);
+      emailSent = await sendPaylinkEmail(res.id);
+    } else if (data.sendTickets && customer && res.status === 'paid') {
+      await resendTickets(ctx, { orderId: res.id });
+      emailSent = true;
+    }
+  } catch (error) {
+    log.error('Mini App Telegram: email del nuovo ordine non inviata', { code: res.code, error });
+    emailSent = false;
+  }
+  return { code: res.code, status: res.status, totalCents: res.totalCents, emailSent, payUrl: link };
 }
 
 // ─── Crea: codice sconto ──────────────────────────────────────────────────────

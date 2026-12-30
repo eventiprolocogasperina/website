@@ -22,6 +22,7 @@ import { hasOwnGeminiKey } from '@/server/domain/riunioni/ai';
 import { quickNotesInfo } from '@/server/domain/riunioni';
 import { currentSiteNotice } from '@/server/domain/site/notice';
 import { isMinor } from '@/server/domain/soci';
+import { orderEditions, salesOverview } from './sales';
 
 /*
  * Letture della Mini App Telegram. Ogni riquadro rispetta i permessi dell'utente collegato, come la
@@ -136,7 +137,7 @@ export async function loadToday(ctx: Ctx, now = new Date()): Promise<TgToday> {
   const editions = await visibleEditions(ctx);
   const picked = pickEvent(editions, today);
   const members = can(ctx, 'members.manage');
-  const [event, agenda] = await Promise.all([picked ? eventView(ctx, picked, today, now) : null, members ? getAgenda() : null]);
+  const [event, agenda, sales] = await Promise.all([picked ? eventView(ctx, picked, today, now) : null, members ? getAgenda() : null, salesOverview(ctx, editions, now)]);
   const upcoming = editions
     .filter((e) => e.startsOn && (e.endsOn ?? e.startsOn) >= today && e.status !== 'archived' && e.status !== 'concluded')
     .sort((a, b) => a.startsOn!.localeCompare(b.startsOn!));
@@ -151,7 +152,7 @@ export async function loadToday(ctx: Ctx, now = new Date()): Promise<TgToday> {
     .filter((e) => ACTIVE_STATUSES.includes(e.status) && e.slug !== picked?.slug)
     .slice(0, 4)
     .map((e) => ({ slug: e.slug, title: e.title, status: e.status, startsOn: e.startsOn }));
-  return { me: me(ctx), event, otherEvents, agenda: rows };
+  return { me: me(ctx), event, otherEvents, agenda: rows, sales };
 }
 
 export async function loadTodo(ctx: Ctx, now = new Date()): Promise<TgTodo> {
@@ -277,7 +278,12 @@ export async function loadOptions(ctx: Ctx, now = new Date()): Promise<TgOptions
   // Prima le edizioni attive, poi le altre più recenti.
   const sorted = [...editions].sort((a, b) => Number(ACTIVE_STATUSES.includes(b.status)) - Number(ACTIVE_STATUSES.includes(a.status)) || (b.startsOn ?? '').localeCompare(a.startsOn ?? ''));
   const members = can(ctx, 'members.manage');
-  const [notice, notes, gemini] = await Promise.all([can(ctx, 'content.edit') ? currentSiteNotice() : null, members ? quickNotesInfo(ctx, now) : null, members ? hasOwnGeminiKey(ctx) : false]);
+  const [notice, notes, gemini, orders] = await Promise.all([
+    can(ctx, 'content.edit') ? currentSiteNotice() : null,
+    members ? quickNotesInfo(ctx, now) : null,
+    members ? hasOwnGeminiKey(ctx) : false,
+    orderEditions(ctx, sorted),
+  ]);
   return {
     discountEditions: sorted.filter((e) => e.status !== 'concluded' && can(ctx, 'catalog.edit', { edition: e.slug })).map(opt),
     costEditions: sorted.filter((e) => can(ctx, 'costs.write', { edition: e.slug })).slice(0, 12).map(opt),
@@ -286,6 +292,7 @@ export async function loadOptions(ctx: Ctx, now = new Date()): Promise<TgOptions
     costCategories: [...COST_CATEGORIES],
     notice: notice && isNoticeActive(notice, now.getTime()) ? { text: notice.text, href: notice.href ?? null, tone: notice.tone, until: notice.until, by: notice.by ?? null } : null,
     notes: notes ? { ...notes, canTranscribe: gemini } : null,
+    orderEditions: orders,
   };
 }
 

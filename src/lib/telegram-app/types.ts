@@ -44,7 +44,51 @@ export type TgEvent = {
 
 export type TgAgendaRow = { key: string; day: string; title: string; detail: string; kind: 'edition' | 'meeting' | 'deadline'; late?: boolean };
 
-export type TgToday = { me: TgMe; event: TgEvent | null; otherEvents: Array<{ slug: string; title: string; status: string; startsOn: string | null }>; agenda: TgAgendaRow[] };
+export type TgToday = {
+  me: TgMe;
+  event: TgEvent | null;
+  otherEvents: Array<{ slug: string; title: string; status: string; startsOn: string | null }>;
+  agenda: TgAgendaRow[];
+  /** Edizioni in vendita (solo con orders.read). */
+  sales: TgSale[];
+};
+
+/** Andamento delle vendite di un'edizione aperta: ordini venduti (pagati e rimborsati in parte). */
+export type TgSale = {
+  slug: string;
+  title: string;
+  status: string;
+  startsOn: string | null;
+  tickets: number;
+  orders: number;
+  cents: number;
+  onlineCents: number;
+  posCents: number;
+  /** Ordini con il link di pagamento o da pagare all'evento, non ancora pagati. */
+  pending: number;
+  today: { orders: number; tickets: number; cents: number };
+  week: { tickets: number; previous: number };
+  /** Biglietti venduti negli ultimi 14 giorni, dal più vecchio a oggi. */
+  days: number[];
+  capacity: number | null;
+  sessions: Array<{ id: string; label: string; startsAt: string; status: string; capacity: number | null; used: number }>;
+  products: Array<{ name: string; kind: string; quantity: number; cents: number }>;
+};
+
+/** Edizione in cui si può creare un ordine dalla Mini App, con i prezzi del listino (indicativi). */
+export type TgOrderEdition = {
+  id: string;
+  slug: string;
+  title: string;
+  /** Si può mandare il link di pagamento (modulo attivo e stato giusto). */
+  paylink: boolean;
+  /** Si possono rimandare i biglietti per email. */
+  canSendTickets: boolean;
+  sessions: Array<{ id: string; label: string; status: string; remaining: number | null }>;
+  products: Array<{ id: string; name: string; kind: string; priceCents: number; requiresSession: boolean; paylink: boolean }>;
+};
+
+export type TgOrderCreated = { code: string; status: string; totalCents: number; emailSent: boolean | null; payUrl: string | null };
 
 export type TgTodoLink = { key: string; text: string; href: string; urgent?: boolean };
 
@@ -72,4 +116,5 @@ export type TgOptions = {
   costCategories: string[];
   notice: { text: string; href: string | null; tone: string; until: string; by: string | null } | null;
   notes: { nextMeeting: { id: string; title: string; startsAt: string } | null; waiting: number; canTranscribe: boolean } | null;
+  orderEditions: TgOrderEdition[];
 };
