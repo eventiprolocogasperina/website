@@ -116,7 +116,7 @@ export default async function AdminHomePage() {
         </Link>
       )}
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card title="Da fare" description={todo.items.length ? `${todo.total} ${todo.total === 1 ? 'cosa' : 'cose'} da sistemare` : undefined} flush>
           {todo.items.length === 0 ? (
             <p className="flex items-center gap-2 px-4 py-6 text-body text-muted">
@@ -166,7 +166,7 @@ export default async function AdminHomePage() {
         </Card>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card
           title="Edizioni attive"
           description={anyOpenRegister ? 'Ci sono casse aperte in questo momento' : undefined}
@@ -235,12 +235,19 @@ export default async function AdminHomePage() {
         )}
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        {soci && season.length > 0 && (
-          <Card title={`Stagione ${today.slice(0, 4)}`} description={`Incassato netto: ${formatMoney(seasonTotal)}`}>
-            <BarList rows={seasonRows} format={formatMoney} />
-          </Card>
-        )}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+        <div className="flex min-w-0 flex-col gap-4">
+          {soci && season.length > 0 && (
+            <Card title={`Stagione ${today.slice(0, 4)}`} description={`Incassato netto: ${formatMoney(seasonTotal)}`}>
+              <BarList rows={seasonRows} format={formatMoney} />
+            </Card>
+          )}
+          {can(ctx, 'settings.manage') && (
+            <Suspense fallback={<Card title="Stato del sito"><Skeleton className="h-24" /></Card>}>
+              <SiteStatusCard />
+            </Suspense>
+          )}
+        </div>
         {recent && (
           <Card title="Attività recente" actions={<Link href="/admin/sistema/registro" className={linkClass}>Registro</Link>}>
             {recent.length === 0 ? (
@@ -256,11 +263,6 @@ export default async function AdminHomePage() {
               />
             )}
           </Card>
-        )}
-        {can(ctx, 'settings.manage') && (
-          <Suspense fallback={<Card title="Stato del sito"><Skeleton className="h-24" /></Card>}>
-            <SiteStatusCard />
-          </Suspense>
         )}
       </div>
     </AdminPage>
