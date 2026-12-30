@@ -1,7 +1,7 @@
 'use client';
 
 import { Command } from 'cmdk';
-import { Check, ChevronsUpDown, List, Plus } from 'lucide-react';
+import { Check, ChevronsUpDown, Home, List, Plus } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { cn, focusRing, Popover, PopoverContent, PopoverTrigger, StatusBadge } from '@/components/ui';
@@ -53,19 +53,22 @@ export function EditionSwitcher({ editions, current, inEdition, className }: Edi
       <PopoverTrigger
         className={cn(
           'inline-flex h-9 max-w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-body',
-          inEdition ? 'border-border-strong bg-surface font-medium text-fg' : 'border-border bg-surface-sunken text-muted',
+          inEdition ? 'border-border-strong bg-surface font-medium text-fg' : 'border-border bg-surface text-fg',
           focusRing,
           className,
         )}
         aria-label="Cambia edizione"
       >
-        {current ? (
+        {inEdition && current ? (
           <>
             <EditionDot dot={current.dot} />
             <span className="truncate">{current.title}</span>
           </>
         ) : (
-          <span>Scegli edizione</span>
+          <>
+            <Home size={16} aria-hidden className="shrink-0" />
+            <span className="truncate">Associazione</span>
+          </>
         )}
         <ChevronsUpDown size={16} aria-hidden className="shrink-0 text-muted" />
       </PopoverTrigger>
@@ -77,6 +80,22 @@ export function EditionSwitcher({ editions, current, inEdition, className }: Edi
           />
           <Command.List className="max-h-80 overflow-y-auto p-1">
             <Command.Empty className="px-3 py-6 text-center text-label text-muted">Nessuna edizione</Command.Empty>
+            <Command.Item
+              value="panoramica associazione home"
+              onSelect={() => {
+                setOpen(false);
+                router.push('/admin');
+              }}
+              className={cn(
+                'flex h-10 cursor-default items-center gap-2 rounded-md px-2.5 text-body outline-none data-[selected=true]:bg-surface-sunken',
+                !inEdition && pathname === '/admin' && 'font-medium',
+              )}
+            >
+              <Home size={16} aria-hidden className="text-muted" />
+              <span className="flex-1">Panoramica dell’associazione</span>
+              <Check size={16} aria-hidden className={cn('shrink-0', !inEdition && pathname === '/admin' ? 'opacity-100' : 'opacity-0')} />
+            </Command.Item>
+            <Command.Separator className="my-1 h-px bg-border" />
             {active.length > 0 && (
               <Command.Group heading="Attive" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-muted">
                 {active.map(item)}

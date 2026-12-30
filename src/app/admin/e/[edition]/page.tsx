@@ -38,7 +38,7 @@ export default async function EditionOverviewPage(props: EditionParams) {
   const canNumbers = can(ctx, 'orders.read', scope);
   const sections = editionNav(edition.slug, edition.modules)
     .flatMap((g) => g.items)
-    .filter((i) => i.href !== `/admin/e/${edition.slug}`);
+    .filter((i) => !i.back && i.href !== `/admin/e/${edition.slug}`);
   // Prima delle vendite la panoramica guida con la checklist "Da completare" (procedura guidata).
   const inSetup = ['draft', 'published', 'suspended'].includes(edition.status) && can(ctx, 'editions.edit', scope);
   const [detail, overview, closing, setup] = await Promise.all([

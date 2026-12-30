@@ -1,8 +1,8 @@
 import 'server-only';
 import { and, asc, count, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { formatDateTime } from '@/lib/dates';
-import { admittedLongEnough, assemblyQuorum, BODY_LABELS, convocationDeadline, yearlyObligations, type MeetingBody } from '@/lib/riunioni/statuto';
+import { addDaysToKey, formatDateTime, romeDateKey } from '@/lib/dates';
+import { admittedLongEnough, assemblyQuorum, BODY_LABELS, convocationDeadline, deadlineState, yearlyObligations, type MeetingBody } from '@/lib/riunioni/statuto';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can } from '@/server/auth/permissions';
 import { getDb } from '@/server/db/client';
@@ -353,3 +353,63 @@ export async function upcomingMeetings(from: Date) {
 }
 
 export { BODY_LABELS };
+
+export type RiunioniAgenda = {
+  /** Riunioni dei prossimi 60 giorni. */
+  upcoming: Array<{ id: string; body: MeetingBody; title: string; startsAt: string }>;
+  /** Avvisi non ancora segnati come inviati, con l'invio entro 7 giorni o già in ritardo. */
+  toConvene: Array<{ id: string; title: string; sendBy: string; late: boolean }>;
+  /** Riunioni degli ultimi 6 mesi già passate e non annullate, senza verbale approvato. */
+  toMinute: Array<{ id: string; title: string; startsAt: string }>;
+  /** Scadenze dello statuto o di legge nei prossimi 45 giorni (o già passate) non ancora fatte. */
+  obligations: Array<{ key: string; title: string; due: string; article: string }>;
+};
+
+/**
+ * Riepilogo per la Panoramica e la campanella. Non controlla i permessi: chi lo chiama mostra il
+ * risultato solo a chi ha `members.manage`.
+ */
+export async function riunioniAgenda(now = new Date()): Promise<RiunioniAgenda> {
+  const db = getDb();
+  const today = romeDateKey(now);
+  const year = Number(today.slice(0, 4));
+  const from = new Date(Math.min(Date.UTC(year, 0, 1), now.getTime() - 183 * 86_400_000));
+  const [rows, elected] = await Promise.all([
+    db
+      .select({ id: meetings.id, body: meetings.body, status: meetings.status, title: meetings.title, startsAt: meetings.startsAt, urgent: meetings.urgent, convenedAt: meetings.convenedAt, minutesApprovedAt: meetings.minutesApprovedAt })
+      .from(meetings)
+      .where(and(gte(meetings.startsAt, from), ne(meetings.status, 'cancelled')))
+      .orderBy(asc(meetings.startsAt))
+      .limit(200),
+    getSetting(KEY_ELECTED),
+  ]);
+  const t = now.getTime();
+  const inYear = rows.filter((r) => r.startsAt.getFullYear() === year);
+  const budgetAssembly = inYear.find((r) => r.body === 'assembly' && r.startsAt.getMonth() < 4);
+  const horizon = addDaysToKey(today, 45);
+  const obligations = yearlyObligations(year, {
+    boardMeetings: inYear.filter((r) => r.body === 'board').length,
+    budgetAssemblyOn: budgetAssembly ? romeDateKey(budgetAssembly.startsAt) : null,
+    boardElectedOn: elected,
+  })
+    .filter((o) => !o.done && o.due <= horizon && o.due >= addDaysToKey(today, -30))
+    .map(({ key, title, due, article }) => ({ key, title, due, article }));
+  const toConvene = rows
+    .filter((r) => r.status === 'proposed' && !r.convenedAt && r.startsAt.getTime() > t)
+    .flatMap((r) => {
+      const d = convocationDeadline(r.body, r.startsAt, { urgent: r.urgent });
+      const state = deadlineState(d, now, null);
+      return state === 'soon' || state === 'today' || state === 'late' ? [{ id: r.id, title: r.title, sendBy: d.sendBy, late: state === 'late' }] : [];
+    });
+  return {
+    upcoming: rows
+      .filter((r) => r.startsAt.getTime() > t && r.startsAt.getTime() < t + 60 * 86_400_000)
+      .slice(0, 5)
+      .map((r) => ({ id: r.id, body: r.body, title: r.title, startsAt: r.startsAt.toISOString() })),
+    toConvene,
+    toMinute: rows
+      .filter((r) => r.startsAt.getTime() < t && r.startsAt.getTime() > t - 183 * 86_400_000 && !r.minutesApprovedAt)
+      .map((r) => ({ id: r.id, title: r.title, startsAt: r.startsAt.toISOString() })),
+    obligations,
+  };
+}

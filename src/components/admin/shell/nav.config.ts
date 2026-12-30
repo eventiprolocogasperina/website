@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BarChart3,
   BookOpen,
   Bell,
@@ -43,13 +44,14 @@ import {
   type LucideIcon,
   Wrench,
 } from 'lucide-react';
+import type { TodoBadgeKey } from '@/server/admin/todo';
 import type { Permission } from '@/server/auth/permissions';
 import { MODULES } from '@/modules/registry';
 import type { EditionModule as EditionModuleDef } from '@/modules/types';
 import type { EditionModule } from '@/server/domain/editions/types';
 
 /** Conteggi che possono comparire accanto a una voce (dalla campanella). */
-export type NavBadgeKey = 'refunds' | 'photos';
+export type NavBadgeKey = TodoBadgeKey;
 
 export type NavItem = {
   label: string;
@@ -62,6 +64,8 @@ export type NavItem = {
   shortcut?: string;
   /** Parole in più per la ricerca nella palette ⌘K. */
   keywords?: string[];
+  /** Voce "torna all'Associazione" in cima alla barra di un'edizione: aspetto più discreto. */
+  back?: boolean;
   /** Permessi (ne basta uno) per vedere la voce. Senza, la vedono tutti. */
   permission?: Permission | Permission[];
 };
@@ -91,8 +95,8 @@ export const ORG_NAV: NavGroup[] = [
   {
     label: 'Associazione',
     items: [
-      { label: 'Soci', href: '/admin/soci', permission: 'members.manage', icon: Users, keywords: ['iscritti', 'quote'] },
-      { label: 'Riunioni', href: '/admin/riunioni', permission: 'members.manage', icon: Gavel, keywords: ['assemblea', 'consiglio', 'cda', 'verbali', 'convocazione', 'ordine del giorno', 'calendario'] },
+      { label: 'Soci', href: '/admin/soci', permission: 'members.manage', icon: Users, badge: 'members', keywords: ['iscritti', 'quote'] },
+      { label: 'Riunioni', href: '/admin/riunioni', permission: 'members.manage', icon: Gavel, badge: 'meetings', keywords: ['assemblea', 'consiglio', 'cda', 'verbali', 'convocazione', 'ordine del giorno', 'calendario'] },
       { label: 'Costi generali', href: '/admin/costi', permission: 'costs.read', icon: Wallet, keywords: ['spese', 'saldo', 'bilancio', 'riepilogo'] },
       { label: 'Rendiconto per cassa', href: '/admin/rendiconto', permission: 'rendiconto.manage', icon: FileSpreadsheet, keywords: ['modello d', 'bilancio', 'runts', 'prima nota', 'terzo settore'] },
       { label: 'Inventario', href: '/admin/inventario', permission: 'inventory.read', icon: Package, keywords: ['materiale', 'magazzino', 'attrezzatura'] },
@@ -152,6 +156,7 @@ export const MODULE_LABELS: Record<EditionModule, string> = Object.fromEntries(O
 export function editionNav(slug: string, modules: EditionModule[]): NavGroup[] {
   const base = `/admin/e/${slug}`;
   const groups: NavGroup[] = [
+    { items: [{ label: 'Associazione', href: '/admin', icon: ArrowLeft, exact: true, back: true, keywords: ['home', 'panoramica', 'torna'] }] },
     {
       items: [
         { label: 'Panoramica', href: base, icon: Home, exact: true },
