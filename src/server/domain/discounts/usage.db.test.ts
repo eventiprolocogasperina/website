@@ -9,6 +9,7 @@ import { anon, buyer, createDiscount, createEdition, key, owner, type Fixture } 
 import { closeTestDb, getDb } from '@/test/pg-client';
 
 const { getDiscountUsage, listDiscountsWithUsage, listUsages } = await import('./usage');
+const { deleteDiscountById, setDiscountActive } = await import('@/server/domain/catalog');
 
 const enabled = !!process.env.TEST_DATABASE_URL;
 const none = { edition: null, from: null, to: null };
@@ -55,6 +56,26 @@ describe.skipIf(!enabled)('utilizzi dei codici sconto', () => {
     expect(d.byOccasion).toEqual([{ editionSlug: f.slug, editionTitle: f.edition.title, sessionLabel: 'Dom 25 ott', uses: 1, discountCents: 200 }]);
     const all = await listUsages(owner, null, { edition: f.slug, from: null, to: null });
     expect(all.every((u) => u.discountCode === code)).toBe(true);
+  });
+
+  it('da Sconti si elimina solo un codice mai usato, anche se vale per tutte le edizioni', async () => {
+    await expect(deleteDiscountById(owner, discountId)).rejects.toMatchObject({ code: 'CONFLICT' });
+    const unused = await createDiscount({ code: `NUOVO${Date.now()}`, editionId: f.edition.id });
+    const global = await createDiscount({ code: `TUTTE${Date.now()}`, editionId: null });
+    expect((await listDiscountsWithUsage(owner, none)).discounts.find((x) => x.id === unused.id)?.deletable).toBe(true);
+    await expect(deleteDiscountById(anon, global.id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await deleteDiscountById(owner, unused.id);
+    await deleteDiscountById(owner, global.id);
+    const left = await getDb().select({ id: discountsV2.id }).from(discountsV2).where(sql`${discountsV2.id} in (${unused.id}, ${global.id})`);
+    expect(left).toHaveLength(0);
+  });
+
+  it('un codice già usato si disattiva e si riattiva da Sconti', async () => {
+    await setDiscountActive(owner, discountId, false);
+    expect((await getDiscountUsage(owner, discountId, none)).discount).toMatchObject({ active: false, uses: 1 });
+    await setDiscountActive(owner, discountId, true);
+    expect((await getDiscountUsage(owner, discountId, none)).discount.active).toBe(true);
+    await expect(setDiscountActive(anon, discountId, false)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('senza permessi niente utilizzi', async () => {

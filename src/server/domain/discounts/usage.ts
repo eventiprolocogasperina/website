@@ -83,6 +83,8 @@ export type DiscountSummary = {
    * tabella `discounts`). Solo senza filtri: non hanno data né edizione.
    */
   legacyUses: number;
+  /** Mai usato: si può eliminare (altrimenti solo disattivare). */
+  deletable: boolean;
 };
 
 const memberOf = (r: { memberId: string | null; first: string | null; last: string | null; number: number | null }) =>
@@ -184,6 +186,7 @@ export async function listDiscountsWithUsage(ctx: Ctx, f: UsageFilters): Promise
       lastUsedAt: s?.lastUsedAt?.toISOString() ?? null,
       notCounted: s?.notCounted ?? 0,
       legacyUses: filtered ? 0 : legacyUsesOf(d.usedCount, s?.all ?? 0),
+      deletable: d.usedCount === 0,
     };
   });
 
@@ -345,6 +348,7 @@ export async function getDiscountUsage(ctx: Ctx, id: string, f: UsageFilters): P
       lastUsedAt: s?.lastUsedAt?.toISOString() ?? null,
       notCounted: s?.notCounted ?? 0,
       legacyUses: filtered ? 0 : legacyUsesOf(d.usedCount, s?.all ?? 0),
+      deletable: d.usedCount === 0,
     },
     usages: usages.slice(0, USAGE_LIMIT),
     truncated: usages.length > USAGE_LIMIT,

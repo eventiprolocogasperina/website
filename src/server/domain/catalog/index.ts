@@ -402,6 +402,45 @@ export async function saveDiscount(ctx: Ctx, slug: string, id: string | null, in
   });
 }
 
+/**
+ * Elimina un codice da Vendite › Sconti, dove l'edizione non è nell'URL: un codice di un'edizione passa
+ * da deleteDiscount (stessi controlli del catalogo), uno valido su tutte le edizioni vuole catalog.edit
+ * sull'associazione. In entrambi i casi solo se non è mai stato usato e nessun ordine lo cita.
+ */
+export async function deleteDiscountById(ctx: Ctx, id: string): Promise<void> {
+  const [row] = await getDb()
+    .select({ code: discountsV2.code, usedCount: discountsV2.usedCount, slug: editions.slug })
+    .from(discountsV2)
+    .leftJoin(editions, eq(editions.id, discountsV2.editionId))
+    .where(eq(discountsV2.id, id));
+  if (!row) throw new DomainError('NOT_FOUND');
+  const [order] = await getDb().select({ id: ordersV2.id }).from(ordersV2).where(eq(ordersV2.discountId, id)).limit(1);
+  if (row.usedCount > 0 || order) throw new DomainError('CONFLICT', { message: 'Il codice è già stato usato: disattivalo invece di eliminarlo.' });
+  if (row.slug) return deleteDiscount(ctx, row.slug, id);
+  assertCan(ctx, 'catalog.edit');
+  await withTransaction(async (tx) => {
+    await tx.delete(discountsV2).where(and(eq(discountsV2.id, id), eq(discountsV2.usedCount, 0)));
+    await audit(tx, ctx, 'discount.deleted', { entityType: 'discount', entityId: id, before: { code: row.code } });
+  });
+}
+
+/** Disattiva o riattiva un codice da Vendite › Sconti (un codice già usato non si elimina, si disattiva). */
+export async function setDiscountActive(ctx: Ctx, id: string, active: boolean): Promise<void> {
+  await withTransaction(async (tx) => {
+    const [row] = await tx
+      .select({ code: discountsV2.code, active: discountsV2.active, slug: editions.slug })
+      .from(discountsV2)
+      .leftJoin(editions, eq(editions.id, discountsV2.editionId))
+      .where(eq(discountsV2.id, id));
+    if (!row) throw new DomainError('NOT_FOUND');
+    if (row.slug) await writable(ctx, tx, row.slug);
+    else assertCan(ctx, 'catalog.edit');
+    if (row.active === active) return;
+    await tx.update(discountsV2).set({ active, updatedAt: new Date() }).where(eq(discountsV2.id, id));
+    await audit(tx, ctx, active ? 'discount.activated' : 'discount.deactivated', { entityType: 'discount', entityId: id, edition: row.slug ?? undefined, before: { active: row.active }, after: { active } });
+  });
+}
+
 export async function deleteDiscount(ctx: Ctx, slug: string, id: string): Promise<void> {
   assertCan(ctx, 'catalog.edit', slug);
   await withTransaction(async (tx) => {

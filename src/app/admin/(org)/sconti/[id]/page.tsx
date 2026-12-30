@@ -1,7 +1,9 @@
-import { Download } from 'lucide-react';
+import { Download, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AdminPage } from '@/components/admin/shell/AdminPage';
+import { DeleteDiscountButton } from '@/components/admin/discounts/DeleteDiscountButton';
+import { ToggleDiscountButton } from '@/components/admin/discounts/ToggleDiscountButton';
 import { discountValue, filtersQuery, UsageFiltersForm } from '@/components/admin/discounts/UsageFilters';
 import { Badge, ButtonLink, Card, PageHeader, Stat, StatusBadge } from '@/components/ui';
 import { CHANNEL_LABELS, type OrderChannelKey } from '@/lib/admin/order-filters';
@@ -63,11 +65,20 @@ export default async function DiscountUsagePage({ params, searchParams }: Props)
           </>
         }
         secondaryActions={
-          canExport && (
-            <ButtonLink href={`/admin/sconti/esporta${filtersQuery(filters, { codice: d.id })}`} variant="secondary" icon={Download}>
-              Utilizzi CSV
-            </ButtonLink>
-          )
+          <>
+            {can(ctx, 'catalog.edit', d.editionSlug ? { edition: d.editionSlug } : {}) &&
+              (d.deletable ? <DeleteDiscountButton id={d.id} code={d.code} redirectTo="/admin/sconti" /> : <ToggleDiscountButton id={d.id} code={d.code} active={d.active} />)}
+            {d.editionSlug && can(ctx, 'catalog.edit', { edition: d.editionSlug }) && (
+              <ButtonLink href={`/admin/e/${d.editionSlug}/catalogo?vista=sconti`} variant="secondary" icon={Pencil}>
+                Modifica
+              </ButtonLink>
+            )}
+            {canExport && (
+              <ButtonLink href={`/admin/sconti/esporta${filtersQuery(filters, { codice: d.id })}`} variant="secondary" icon={Download}>
+                Utilizzi CSV
+              </ButtonLink>
+            )}
+          </>
         }
       />
       <UsageFiltersForm action={`/admin/sconti/${d.id}`} filters={filters} editions={editions} />
