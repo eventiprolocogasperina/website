@@ -1,6 +1,7 @@
 import { AdminPage } from '@/components/admin/shell/AdminPage';
 import { getAdminCtx } from '@/server/auth/context';
 import { pageDenied } from '@/server/auth/guard';
+import { can } from '@/server/auth/permissions';
 import { getCatalogWithAvailability } from '@/server/domain/catalog';
 import { hasStockField, pickStockQuota } from '@/server/domain/catalog/stock';
 import { editionFromParams, type EditionParams } from '@/server/domain/editions/page-params';
@@ -12,7 +13,8 @@ export default async function CatalogPage(props: EditionParams & { searchParams:
   const edition = await editionFromParams(props);
   const denied = await pageDenied('catalog.edit', { edition: edition.slug });
   if (denied) return denied;
-  const { catalog, availability } = await getCatalogWithAvailability((await getAdminCtx())!, edition.slug);
+  const ctx = (await getAdminCtx())!;
+  const { catalog, availability } = await getCatalogWithAvailability(ctx, edition.slug);
   const used = (id: string) => availability.quotas.find((u) => u.id === id)?.used ?? 0;
   const stockOf = (productId: string) => {
     const q = pickStockQuota(catalog.quotas, productId);
@@ -56,6 +58,8 @@ export default async function CatalogPage(props: EditionParams & { searchParams:
     <AdminPage>
       <CatalogClient
         edition={{ slug: edition.slug, readOnly: edition.status === 'archived', legacy: edition.imported }}
+        // Il dettaglio degli utilizzi sta in Vendite › Sconti, a livello di associazione.
+        usageLinks={can(ctx, 'catalog.edit') || can(ctx, 'orders.read')}
         data={data}
         initialTab={vista === 'quote' || vista === 'sconti' ? vista : 'prodotti'}
       />
