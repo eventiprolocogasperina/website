@@ -54,8 +54,8 @@ describe.skipIf(!enabled)('merchandising', () => {
       ],
     }));
     const ov = await getMerchOverview(owner);
-    m = ov.items[0].variants.find((v) => v.label === 'M')!.id;
-    l = ov.items[0].variants.find((v) => v.label === 'L')!.id;
+    m = ov.items.find((i) => i.id === itemId)!.variants.find((v) => v.label === 'M')!.id;
+    l = ov.items.find((i) => i.id === itemId)!.variants.find((v) => v.label === 'L')!.id;
   });
   afterAll(async () => {
     await closeTestDb();
@@ -65,8 +65,13 @@ describe.skipIf(!enabled)('merchandising', () => {
     const [ed] = await getDb().select().from(editions).where(eq(editions.slug, MERCH_EDITION_SLUG));
     expect(ed.status).toBe('published');
     const ps = await getDb().select().from(products).where(eq(products.editionId, ed.id));
-    expect(ps.map((p) => p.name).sort()).toEqual(['T-shirt Pro Loco · L', 'T-shirt Pro Loco · M']);
-    expect(ps.every((p) => p.channels.length === 0 && p.priceCents === 1500)).toBe(true);
+    expect(
+      ps
+        .filter((p) => p.name.startsWith('T-shirt Pro Loco'))
+        .map((p) => p.name)
+        .sort(),
+    ).toEqual(['T-shirt Pro Loco · L', 'T-shirt Pro Loco · M']);
+    expect(ps.filter((p) => p.name.startsWith('T-shirt Pro Loco')).every((p) => p.channels.length === 0 && p.priceCents === 1500)).toBe(true);
     expect((await listEditions()).some((e) => e.slug === MERCH_EDITION_SLUG)).toBe(false);
   });
 
@@ -87,6 +92,7 @@ describe.skipIf(!enabled)('merchandising', () => {
   });
 
   it('prenotazione non pagata: prenotata, da incassare; consegna e incasso la chiudono', async () => {
+    const toCollect = (await getMerchOverview(owner)).totals.toCollectCents;
     const r = await createMerchOrder(owner, {
       contactName: 'Anna Bianchi',
       contactPhone: '333 1234567',
@@ -98,7 +104,7 @@ describe.skipIf(!enabled)('merchandising', () => {
     let v = await variant('M');
     expect(v).toMatchObject({ inStock: 9, reserved: 2, available: 7, sold: 0 });
     const ov = await getMerchOverview(owner);
-    expect(ov.totals.toCollectCents).toBe(3000);
+    expect(ov.totals.toCollectCents - toCollect).toBe(3000);
     expect((await listMerchOrders(owner, { open: true })).map((o) => o.code)).toContain(r.code);
 
     await payMerchOrder(owner, r.orderId, 'bank_transfer');
@@ -170,7 +176,8 @@ describe.skipIf(!enabled)('merchandising', () => {
       quantity: 3,
       cents: 4500,
     });
-    expect(ov.items[0].marginCents).toBe(ov.items[0].revenueCents - 600 * ov.items[0].sold);
+    const it0 = ov.items.find((i) => i.id === itemId)!;
+    expect(it0.marginCents).toBe(it0.revenueCents - 600 * it0.sold);
   });
 
   it('un prodotto merch già esistente in un evento si collega a una variante', async () => {

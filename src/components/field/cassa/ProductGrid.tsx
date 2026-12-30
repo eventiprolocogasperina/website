@@ -79,6 +79,11 @@ export function ProductGrid({ products, inCart, onAdd, onOther }: Props) {
                 </span>
                 <span className="flex w-full items-end justify-between gap-1">
                   <span className="text-body tabular-nums">{formatMoney(p.priceCents)}</span>
+                  {left === null && p.merchAvailable != null && (
+                    <span data-testid="merch-magazzino" className={cn('shrink-0 text-caption whitespace-nowrap tabular-nums', p.merchAvailable <= 0 ? 'font-semibold text-danger' : 'text-muted')} title="Pezzi in magazzino non prenotati">
+                      {p.merchAvailable <= 0 ? 'Mag. vuoto' : `Mag. ${p.merchAvailable}`}
+                    </span>
+                  )}
                   {left !== null && (
                     <span data-testid="pezzi-rimasti" className={cn('text-caption tabular-nums', few ? 'font-semibold text-danger' : 'text-muted')}>
                       {stockLabel(left)}

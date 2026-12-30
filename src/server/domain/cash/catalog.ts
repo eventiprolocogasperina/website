@@ -7,6 +7,7 @@ import { cashRegisters, editions, products } from '@/server/db/schema';
 import { audit } from '@/server/domain/audit';
 import { getAvailability } from '@/server/domain/catalog';
 import { DomainError } from '@/server/domain/errors';
+import { merchAvailable } from '@/server/domain/merch';
 import { printerOf } from './registers';
 
 export type PosProduct = {
@@ -21,6 +22,8 @@ export type PosProduct = {
   /** Pezzi rimasti secondo le quote; null = senza limite. */
   remaining: number | null;
   active: boolean;
+  /** Articolo del merchandising: pezzi disponibili nel magazzino unico (anche negativi), solo da mostrare. */
+  merchAvailable?: number | null;
 };
 
 const KIND_GROUP: Record<string, string> = { food: 'Cibo', drink: 'Bevande', merch: 'Gadget', donation: 'Offerte', ticket: 'Biglietti', addon: 'Extra', service: 'Servizi' };
@@ -48,6 +51,7 @@ export async function getPosCatalog(registerId: string): Promise<PosCatalog> {
     db.select().from(products).where(eq(products.editionId, e.id)).orderBy(asc(products.sort), asc(products.name)),
     getAvailability(e.id),
   ]);
+  const merch = await merchAvailable([...new Set(all.map((p) => p.merchVariantId).filter((v): v is string => !!v))]);
   const open = all.find((p) => p.openPrice);
   const openPrice = { available: r.allowOpenAmount && (!open || open.active), maxCents: MAX_OPEN_PRICE_CENTS };
   const list = all
@@ -62,13 +66,14 @@ export async function getPosCatalog(registerId: string): Promise<PosCatalog> {
       department: p.department,
       remaining: p.active ? (availability.products.find((a) => a.productId === p.id && a.sessionId === null)?.remaining ?? null) : 0,
       active: p.active,
+      merchAvailable: p.merchVariantId ? (merch.get(p.merchVariantId) ?? 0) : null,
     }));
   return {
     edition: { id: e.id, slug: e.slug, title: e.title, status: e.status, departments: e.enabledModules.includes('departments') },
     register: { id: r.id, name: r.name, issuesNumbers: r.issuesNumbers, printer: printerOf(r) },
     products: list,
     openPrice,
-    version: `${list.map((p) => `${p.id}:${p.remaining ?? '-'}:${p.priceCents}:${p.active ? 1 : 0}`).join('|')}|altro:${openPrice.available ? 1 : 0}`,
+    version: `${list.map((p) => `${p.id}:${p.remaining ?? '-'}:${p.priceCents}:${p.active ? 1 : 0}:${p.merchAvailable ?? ''}`).join('|')}|altro:${openPrice.available ? 1 : 0}`,
   };
 }
 

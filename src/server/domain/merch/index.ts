@@ -299,7 +299,16 @@ async function soldRows(db: Tx | ReturnType<typeof getDb>, variantIds?: string[]
     .innerJoin(editions, eq(editions.id, ordersV2.editionId))
     .leftJoin(merchOrders, eq(merchOrders.orderId, ordersV2.id))
     .where(and(isNotNull(products.merchVariantId), isNull(ordersV2.deletedAt), inArray(ordersV2.status, [...LIVE]), variantIds ? inArray(products.merchVariantId, variantIds) : undefined))
-    .groupBy(products.merchVariantId, editions.id, editions.slug, editions.title, ordersV2.channel, ordersV2.status, sql`${merchOrders.deliveredAt} is not null`);
+    .groupBy(
+      products.merchVariantId,
+      editions.id,
+      editions.slug,
+      editions.title,
+      ordersV2.channel,
+      ordersV2.status,
+      sql`${merchOrders.deliveredAt} is not null`,
+      sql`${merchOrders.orderId} is not null`,
+    );
 }
 
 async function variantCounts(db: Tx | ReturnType<typeof getDb>, variantIds?: string[]): Promise<Map<string, Counts>> {
@@ -325,6 +334,13 @@ async function variantCounts(db: Tx | ReturnType<typeof getDb>, variantIds?: str
     } else if (PAID.includes(r.status)) c.eventSold += r.quantity;
   }
   return out;
+}
+
+/** Pezzi disponibili (in magazzino − prenotati) per variante: la cassa li mostra sui prodotti collegati. */
+export async function merchAvailable(variantIds: string[]): Promise<Map<string, number>> {
+  if (!variantIds.length) return new Map();
+  const counts = await variantCounts(getDb(), variantIds);
+  return new Map(variantIds.map((id) => [id, merchStock(counts.get(id) ?? EMPTY).available]));
 }
 
 export type MerchVariantRow = {

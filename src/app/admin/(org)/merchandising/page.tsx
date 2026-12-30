@@ -4,7 +4,7 @@ import { getAdminCtx } from '@/server/auth/context';
 import { pageDenied } from '@/server/auth/guard';
 import { can, canSomewhere } from '@/server/auth/permissions';
 import { listEditions } from '@/server/domain/editions';
-import { canSellMerch, getMerchOverview, listLinkableProducts, listMerchOrders } from '@/server/domain/merch';
+import { canSellMerch, getMerchOverview, listLinkableProducts, listMerchOrders, registersByEdition } from '@/server/domain/merch';
 
 export const metadata = { title: 'Merchandising' };
 
@@ -14,6 +14,8 @@ export default async function MerchPage() {
   if (!ctx || !canSomewhere(ctx, 'inventory.read')) return pageDenied('inventory.read');
   const canWrite = can(ctx, 'inventory.write');
   const [overview, orders, editions, linkable] = await Promise.all([getMerchOverview(ctx), listMerchOrders(ctx), listEditions(), canWrite ? listLinkableProducts(ctx) : Promise.resolve([])]);
+  const open = editions.filter((e) => !['archived', 'concluded'].includes(e.status) && can(ctx, 'catalog.edit', { edition: e.slug }));
+  const registers = await registersByEdition(open.map((e) => e.slug));
   return (
     <AdminPage>
       <MerchClient
@@ -25,7 +27,7 @@ export default async function MerchPage() {
         }))}
         canWrite={canWrite}
         canSell={canSellMerch(ctx)}
-        editions={editions.filter((e) => !['archived', 'concluded'].includes(e.status) && can(ctx, 'catalog.edit', { edition: e.slug })).map((e) => ({ slug: e.slug, title: e.title }))}
+        editions={open.map((e) => ({ slug: e.slug, title: e.title, registers: registers.get(e.slug) ?? [] }))}
         linkable={linkable}
       />
     </AdminPage>

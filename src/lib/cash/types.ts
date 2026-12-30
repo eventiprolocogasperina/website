@@ -22,6 +22,8 @@ export type PosProduct = {
   department: string | null;
   remaining: number | null;
   active: boolean;
+  /** Articolo del merchandising: pezzi disponibili nel magazzino unico (solo da mostrare). */
+  merchAvailable?: number | null;
 };
 
 export type PosCatalog = {

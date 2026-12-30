@@ -11,7 +11,7 @@ import { MerchItemsTable } from './MerchItemsTable';
 import { MerchOrderSheet } from './MerchOrderSheet';
 import { MerchOrdersTab, type MerchOrderView } from './MerchOrdersTab';
 
-export type EditionOption = { slug: string; title: string };
+export type EditionOption = { slug: string; title: string; registers: Array<{ id: string; name: string; limited: boolean }> };
 
 type Props = {
   overview: MerchOverview;

@@ -7,6 +7,7 @@ import {
   bringMerchToEdition,
   cancelMerchOrder,
   createMerchOrder,
+  importMerchFromProducts,
   linkProductToMerch,
   payMerchOrder,
   saveMerchItem,
@@ -57,8 +58,12 @@ export async function cancelMerchOrderAction(orderId: string, reason: string) {
   return runAction(PATHS, (ctx) => cancelMerchOrder(ctx, orderId, reason));
 }
 
-export async function bringMerchToEditionAction(itemId: string, editionSlug: string) {
-  return runAction(PATHS, (ctx) => bringMerchToEdition(ctx, itemId, editionSlug));
+export async function bringMerchToEditionAction(itemId: string, editionSlug: string, registerIds: string[] = []) {
+  return runAction(PATHS, (ctx) => bringMerchToEdition(ctx, itemId, editionSlug, registerIds));
+}
+
+export async function importMerchFromProductsAction(input: { productIds: string[]; name: string }) {
+  return runAction(PATHS, (ctx) => importMerchFromProducts(ctx, input));
 }
 
 export async function linkProductToMerchAction(productId: string, variantId: string | null) {
