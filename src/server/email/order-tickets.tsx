@@ -14,7 +14,7 @@ import { ordersV2 } from '@/server/db/schema';
 import { getOrderByToken, type MyOrder } from '@/server/domain/checkout/my-tickets';
 import { log } from '@/server/log';
 import { pdfImage } from './pdf-image';
-import { siteUrl } from './send';
+import { siteUrl, type Email } from './send';
 import type { TemplateVars } from '@/server/domain/email-templates/defaults';
 import { resolveTemplate, varsForOrder } from '@/server/domain/email-templates';
 import { sendLoggedEmail } from '@/server/domain/email-templates/log';
@@ -26,7 +26,11 @@ export const pdfColorsFor = (o: Pick<MyOrder, 'edition'>) => {
   return { accent: t.accent, header: t.pdfHeader, highlight: t.brand };
 };
 
-const qr = (data: string, width = 220) => QRCode.toDataURL(data, { errorCorrectionLevel: 'M', margin: 1, width, color: { dark: '#1a1a1a', light: '#ffffff' } });
+const QR_OPTS = { errorCorrectionLevel: 'M', margin: 1, color: { dark: '#1a1a1a', light: '#ffffff' } } as const;
+const qr = (data: string, width = 220) => QRCode.toDataURL(data, { ...QR_OPTS, width });
+
+/** Nome dell'immagine in linea del QR nell'email (`cid:`): Gmail e Outlook bloccano le immagini `data:`. */
+export const EMAIL_QR_CID = 'biglietto-qr';
 
 export const myTicketsUrl = (token: string) => `${siteUrl()}/i-miei-biglietti/${token}`;
 
@@ -63,8 +67,15 @@ export async function renderOrderPdf(o: MyOrder): Promise<Buffer> {
 export type ConfirmationTemplate = { subject: string; body: string };
 
 /** Oggetto, HTML e testo dell'email di conferma con il modello dato: per l'invio e per l'anteprima in admin. */
-export async function renderConfirmation(o: MyOrder, reason: 'paid' | 'resent', template: ConfirmationTemplate, vars: TemplateVars = varsForOrder(o)) {
+export async function renderConfirmation(o: MyOrder, reason: 'paid' | 'resent', template: ConfirmationTemplate, vars: TemplateVars = varsForOrder(o), opts: { inlineQr?: boolean } = {}) {
   const valid = o.tickets.filter((t) => t.status !== 'void');
+  const qrData = valid[0] ? valid[0].qrToken : o.code;
+  // Nell'email vera il QR è un allegato in linea (cid:), che Gmail e Outlook mostrano; nell'anteprima
+  // dell'admin, che non ha allegati, resta un'immagine data:.
+  const inlineQr = opts.inlineQr ?? true;
+  const attachments: NonNullable<Email['attachments']> = inlineQr
+    ? [{ filename: 'qr-biglietto.png', content: await QRCode.toBuffer(qrData, { ...QR_OPTS, width: 360 }), contentType: 'image/png', contentId: EMAIL_QR_CID }]
+    : [];
   const html = await render(
     <OrderConfirmationEmail
       reason={reason}
@@ -79,7 +90,7 @@ export async function renderConfirmation(o: MyOrder, reason: 'paid' | 'resent', 
       discountLabel={orderSummary(o).discountLabel}
       ticketCount={valid.length}
       myTicketsUrl={myTicketsUrl(o.accessToken)}
-      qrSrc={valid[0] ? await qr(valid[0].qrToken, 360) : await qr(o.code, 360)}
+      qrSrc={inlineQr ? `cid:${EMAIL_QR_CID}` : await qr(qrData, 360)}
       accent={pdfColorsFor(o).accent}
       introHtml={renderBodyHtml(template.body, vars, PARAGRAPH_STYLE)}
     />,
@@ -95,7 +106,7 @@ export async function renderConfirmation(o: MyOrder, reason: 'paid' | 'resent', 
   ]
     .filter(Boolean)
     .join('\n');
-  return { subject: renderText(template.subject, vars), html, text };
+  return { subject: renderText(template.subject, vars), html, text, attachments };
 }
 
 /**
@@ -113,7 +124,7 @@ export async function sendOrderTickets(orderId: string, opts: { reason: 'paid' |
   const template = await resolveTemplate('confirmation', row.editionId);
   const [pdf, email] = await Promise.all([renderOrderPdf(o), renderConfirmation(o, opts.reason, template)]);
   const ok = await sendLoggedEmail(
-    { to: o.customer.email, ...email, attachments: [{ filename: `biglietti-${o.code}.pdf`, content: pdf }] },
+    { to: o.customer.email, ...email, attachments: [...email.attachments, { filename: `biglietti-${o.code}.pdf`, content: pdf }] },
     { templateKey: 'confirmation', editionId: row.editionId, orderId },
   );
   if (!ok) log.error('Email dei biglietti non inviata', { code: o.code });

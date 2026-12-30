@@ -11,6 +11,7 @@ import { orderForTemplate, previewVars, renderTemplateEmail, TemplateInput } fro
 import { sendLoggedEmail } from '@/server/domain/email-templates/log';
 import { DomainError } from '@/server/domain/errors';
 import { renderConfirmation } from './order-tickets';
+import type { Email } from './send';
 
 // Anteprima e invio di prova dei modelli email (Sistema → Email, prompt 18). Si usa il testo in
 // modifica (anche non salvato) con un ordine vero scelto dalla tendina o con valori d'esempio.
@@ -43,14 +44,16 @@ function exampleOrder(): MyOrder {
   };
 }
 
-async function build(ctx: Ctx, input: DraftInput) {
+type Built = { email: { subject: string; html: string; text: string; attachments?: Email['attachments'] }; editionId: string | null };
+
+async function build(ctx: Ctx, input: DraftInput, mode: 'preview' | 'send'): Promise<Built> {
   if (!can(ctx, 'settings.manage')) throw new DomainError('FORBIDDEN');
   const draft = TemplateInput.parse({ key: input.key, edition: input.edition, subject: input.subject, body: input.body });
   const [edition] = draft.edition ? await getDb().select({ id: editions.id, slug: editions.slug }).from(editions).where(eq(editions.slug, draft.edition)) : [];
   const vars = await previewVars(ctx, input.orderId);
   if (draft.key === 'confirmation') {
     const real = input.orderId && can(ctx, 'orders.read') ? await orderForTemplate(input.orderId) : null;
-    const email = await renderConfirmation(real ?? exampleOrder(), 'paid', draft, vars);
+    const email = await renderConfirmation(real ?? exampleOrder(), 'paid', draft, vars, { inlineQr: mode === 'send' });
     return { email, editionId: edition?.id ?? null };
   }
   return { email: await renderTemplateEmail(draft.key, edition?.id ?? null, vars, draft), editionId: edition?.id ?? null };
@@ -58,15 +61,15 @@ async function build(ctx: Ctx, input: DraftInput) {
 
 /** Oggetto e HTML dell'anteprima. */
 export async function previewTemplate(ctx: Ctx, input: DraftInput): Promise<{ subject: string; html: string }> {
-  const { email } = await build(ctx, input);
+  const { email } = await build(ctx, input, 'preview');
   return { subject: email.subject, html: email.html };
 }
 
 /** Invio di prova all'indirizzo di chi lo chiede, nel registro degli invii e nel registro attività. */
 export async function sendTestEmail(ctx: Ctx, input: DraftInput): Promise<{ to: string }> {
   if (!ctx.user?.email) throw new DomainError('VALIDATION', { message: 'Il tuo utente non ha un’email: aggiungila in Sistema → Utenti.' });
-  const { email, editionId } = await build(ctx, input);
-  const ok = await sendLoggedEmail({ to: ctx.user.email, subject: `[Prova] ${email.subject}`, html: email.html, text: email.text }, { templateKey: input.key, editionId, isTest: true });
+  const { email, editionId } = await build(ctx, input, 'send');
+  const ok = await sendLoggedEmail({ to: ctx.user.email, subject: `[Prova] ${email.subject}`, html: email.html, text: email.text, attachments: email.attachments }, { templateKey: input.key, editionId, isTest: true });
   if (!ok) throw new DomainError('INTERNAL', { message: 'L’email di prova non è partita. Controlla il registro degli invii.' });
   await withTransaction((tx) => audit(tx, ctx, 'email_template.test_sent', { entityType: 'email_template', entityId: input.key, edition: input.edition }));
   return { to: ctx.user.email };

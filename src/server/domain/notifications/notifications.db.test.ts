@@ -108,6 +108,11 @@ describe.skipIf(!enabled)('notifiche e sistema', () => {
     const sent = vi.mocked(deliverEmail).mock.calls[0][0];
     expect(sent.subject).toBe(`Edizione ${o.code}`);
     expect(sent.html).toContain('Testo <strong>speciale</strong> per Mario.');
+    // QR come immagine in linea (cid:), mai data: (Gmail e Outlook la bloccano), e PDF allegato.
+    expect(sent.html).toContain('src="cid:biglietto-qr"');
+    expect(sent.html).not.toContain('data:image');
+    expect(sent.attachments?.find((a) => a.contentId === 'biglietto-qr')).toMatchObject({ contentType: 'image/png' });
+    expect(sent.attachments?.some((a) => a.filename === `biglietti-${o.code}.pdf`)).toBe(true);
     const [row] = await getDb().select().from(emailLog).where(eq(emailLog.orderId, o.id));
     expect(row).toMatchObject({ templateKey: 'confirmation', status: 'sent', providerId: 'test', recipientMasked: 'm***@example.com' });
     await resetTemplate(owner, { key: 'confirmation', edition: f.slug });
