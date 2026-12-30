@@ -1,8 +1,6 @@
-import { Inter, Outfit } from 'next/font/google';
+import { apInter as inter, apOutfit as outfit } from '@/fonts';
 import Link from 'next/link';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-body' });
-const outfit = Outfit({ subsets: ['latin'], variable: '--font-display' });
 
 export default function AssaggiaPasseggiaLayout({
   children,
