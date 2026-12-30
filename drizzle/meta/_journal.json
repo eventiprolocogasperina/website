@@ -197,6 +197,13 @@
       "when": 1798549318542,
       "tag": "0027_soci_area",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798555024017,
+      "tag": "0028_riunioni",
+      "breakpoints": true
     }
   ]
 }

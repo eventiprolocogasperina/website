@@ -4,6 +4,7 @@ const TABS = [
   { value: 'soci', label: 'Libro soci', href: '/admin/soci' },
   { value: 'bacheca', label: 'Bacheca e assemblee', href: '/admin/soci?vista=bacheca' },
   { value: 'volontari', label: 'Volontari', href: '/admin/soci?vista=volontari' },
+  { value: 'riunioni', label: 'Riunioni e verbali', href: '/admin/riunioni' },
 ];
 
 export function SociTabs({ current }: { current: string }) {
