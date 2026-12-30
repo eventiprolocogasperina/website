@@ -33,7 +33,7 @@ const footerLinks = {
 export default function Footer() {
   const pathname = usePathname();
   if (isRedesignedPath(pathname)) return <SiteFooter />;
-  if (pathname?.startsWith('/tombola') || pathname?.startsWith('/admin') || pathname?.startsWith('/scanner') || pathname?.startsWith('/cashier') || pathname?.startsWith('/cassa') || pathname?.startsWith('/assaggia-e-passeggia')) return null;
+  if (pathname?.startsWith('/tombola') || pathname === '/tg' || pathname?.startsWith('/admin') || pathname?.startsWith('/scanner') || pathname?.startsWith('/cashier') || pathname?.startsWith('/cassa') || pathname?.startsWith('/assaggia-e-passeggia')) return null;
   return (
     <footer style={{ background: 'var(--neutral-900)', borderTop: '1px solid var(--neutral-800)', paddingTop: '4rem' }}>
 

@@ -264,3 +264,46 @@ export async function draftMinutes(ctx: Ctx, id: string, mode: AiProvider | 'pla
     apiError(provider, error);
   }
 }
+
+/** Formati audio che arrivano dal registratore del telefono (MediaRecorder) e che Gemini accetta. */
+export const NOTE_AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/aac'] as const;
+
+/**
+ * Nota a voce dalla Mini App Telegram: Gemini (chiave personale) la trascrive, chi la manda la rilegge
+ * e la salva come appunto per la prossima riunione. Parte solo l'audio, niente altro; non si conserva.
+ * Claude non accetta audio: serve la chiave di Gemini.
+ */
+export async function transcribeNote(ctx: Ctx, audio: Buffer, mimeType: string): Promise<{ text: string }> {
+  assertManage(ctx);
+  const type = mimeType.split(';')[0].trim().toLowerCase();
+  if (!(NOTE_AUDIO_TYPES as readonly string[]).includes(type)) throw new DomainError('VALIDATION', { message: 'Formato audio non supportato.' });
+  if (audio.length === 0 || audio.length > 8_000_000) throw new DomainError('VALIDATION', { message: 'La nota deve durare al massimo un paio di minuti.' });
+  const key = await keyFor(ctx, 'gemini');
+  try {
+    const res = await new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 60_000 } }).models.generateContent({
+      model: PROVIDERS.gemini.model,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: 'Trascrivi in italiano questa nota vocale di un volontario della Pro Loco, da discutere alla prossima riunione. Correggi solo esitazioni e ripetizioni, non aggiungere niente. Rispondi solo con il testo.' },
+            { inlineData: { mimeType: type, data: audio.toString('base64') } },
+          ],
+        },
+      ],
+      config: { maxOutputTokens: 1000 },
+    });
+    const text = (res.text ?? '').trim().slice(0, 1000);
+    if (!text) throw new DomainError('VALIDATION', { message: 'Non si sente niente: riprova un po’ più vicino al telefono.' });
+    return { text };
+  } catch (error) {
+    apiError('gemini', error);
+  }
+}
+
+/** true se l'utente ha collegato una chiave di Gemini (per mostrare il tasto "Registra"). */
+export async function hasOwnGeminiKey(ctx: Ctx): Promise<boolean> {
+  if (!ctx.user) return false;
+  const [row] = await getDb().select({ p: userAiKeys.provider }).from(userAiKeys).where(and(eq(userAiKeys.userId, ctx.user.id), eq(userAiKeys.provider, 'gemini')));
+  return !!row;
+}

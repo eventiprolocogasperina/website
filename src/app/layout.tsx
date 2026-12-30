@@ -7,6 +7,8 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import Script from "next/script";
 import WhatsAppWidget from "@/components/ui/WhatsAppWidget";
 import { getPublicNav } from "@/server/domain/site/navigation";
+import { getSiteNotice } from "@/server/domain/site/notice";
+import { SiteNoticeBar } from "@/components/layout/SiteNoticeBar";
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://prolocogasperina.it'),
@@ -43,7 +45,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   // Menu configurabile solo con il flag public_v2 (null = menu di sempre).
-  const nav = await getPublicNav();
+  const [nav, notice] = await Promise.all([getPublicNav(), getSiteNotice()]);
   return (
     <html lang="it" suppressHydrationWarning>
       <head>
@@ -62,6 +64,7 @@ export default async function RootLayout({
       </head>
       <body>
         <ThemeProvider>
+          <SiteNoticeBar notice={notice} />
           <Navbar nav={nav} />
           <main>{children}</main>
           <Footer />

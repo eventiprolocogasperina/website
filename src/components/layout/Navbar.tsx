@@ -54,7 +54,7 @@ export default function Navbar({ nav = null }: { nav?: ResolvedNav | null }) {
     return <SiteHeader items={v3.items} cta={v3.cta} pathname={pathname ?? '/'} />;
   }
 
-  if (pathname?.startsWith('/tombola') || pathname?.startsWith('/admin') || pathname?.startsWith('/scanner') || pathname?.startsWith('/cashier') || pathname?.startsWith('/cassa') || pathname?.startsWith('/assaggia-e-passeggia') || pathname === '/zuccaland/photo' || pathname === '/zuccaland/galleria' || pathname?.startsWith('/paga') || pathname?.startsWith('/acquista') || pathname?.startsWith('/i-miei-biglietti')) return null;
+  if (pathname?.startsWith('/tombola') || pathname === '/tg' || pathname?.startsWith('/admin') || pathname?.startsWith('/scanner') || pathname?.startsWith('/cashier') || pathname?.startsWith('/cassa') || pathname?.startsWith('/assaggia-e-passeggia') || pathname === '/zuccaland/photo' || pathname === '/zuccaland/galleria' || pathname?.startsWith('/paga') || pathname?.startsWith('/acquista') || pathname?.startsWith('/i-miei-biglietti')) return null;
 
   // Not scrolled: subtle dark gradient → white text always readable (Netflix/Airbnb pattern).
   // Scrolled: solid colored bg → theme text.

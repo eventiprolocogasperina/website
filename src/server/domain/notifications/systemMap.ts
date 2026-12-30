@@ -32,7 +32,7 @@ const NODES: Array<Pick<MapNode, 'id' | 'label' | 'role'>> = [
   { id: 'rimborsi', label: 'Rimborsi', role: 'Richieste, approvazione e bonifici' },
   { id: 'accessi', label: 'Accessi', role: 'Login admin, utenti, PIN e telefoni' },
   { id: 'automatismi', label: 'Automatismi', role: 'Pulizia notturna, riepiloghi, reazioni agli eventi' },
-  { id: 'telegram', label: 'Telegram', role: 'Avvisi e comandi del direttivo' },
+  { id: 'telegram', label: 'Telegram', role: 'Avvisi, comandi e Mini App del direttivo' },
   { id: 'database', label: 'Database', role: 'Neon Postgres' },
   { id: 'configurazione', label: 'Configurazione', role: 'Variabili d’ambiente su Vercel' },
   { id: 'altro', label: 'Altro', role: 'Errori non collegati a un nodo' },

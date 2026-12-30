@@ -41,8 +41,17 @@ export async function runningEditions(): Promise<EditionRef[]> {
 const dateLine = (s: { label: string; capacity: number | null; sold: number; remaining: number | null }) =>
   `▪️ ${escapeHtml(s.label)}: ${s.sold}${s.capacity ? `/${s.capacity} · liberi ${s.remaining ?? 0}` : ''}`;
 
-/** `/oggi`: la giornata di oggi di un'edizione, online e in cassa, con gli ingressi. */
-export async function todayReport(e: Pick<EditionRef, 'id' | 'title'>): Promise<string> {
+export type TodayFigures = {
+  online: { orders: number; cents: number };
+  byMethod: Array<{ method: string; cents: number }>;
+  byRegister: Array<{ register: string; sales: number; cents: number }>;
+  entriesToday: number;
+  stats: Awaited<ReturnType<typeof editionStats>>;
+};
+
+/** Numeri di oggi di un'edizione (Roma): online, cassa per metodo e per cassa, ingressi, più le statistiche. */
+export async function todayFigures(editionId: string): Promise<TodayFigures> {
+  const e = { id: editionId };
   const db = getDb();
   const [[online], byMethod, byRegister, [entries], stats] = await Promise.all([
     db
@@ -69,6 +78,12 @@ export async function todayReport(e: Pick<EditionRef, 'id' | 'title'>): Promise<
       .where(and(eq(ticketsV2.editionId, e.id), isNull(checkins.revertedAt), today(checkins.at))),
     editionStats(e.id),
   ]);
+  return { online, byMethod, byRegister, entriesToday: entries.n, stats };
+}
+
+/** `/oggi`: la giornata di oggi di un'edizione, online e in cassa, con gli ingressi. */
+export async function todayReport(e: Pick<EditionRef, 'id' | 'title'>): Promise<string> {
+  const { online, byMethod, byRegister, entriesToday, stats } = await todayFigures(e.id);
   const cashTotal = byMethod.reduce((s, m) => s + m.cents, 0);
   const registers = byRegister.map((r) => `▪️ ${escapeHtml(r.register)}: ${r.sales} vendite · ${formatMoney(r.cents)}`).join('\n');
   const methods = byMethod.map((m) => `${methodLabel(m.method)} ${formatMoney(m.cents)}`).join(' · ');
@@ -78,7 +93,7 @@ export async function todayReport(e: Pick<EditionRef, 'id' | 'title'>): Promise<
     `🌐 Online: <b>${online.orders}</b> ordini · ${formatMoney(online.cents)}\n` +
     `💶 Cassa: <b>${formatMoney(cashTotal)}</b>${methods ? ` (${methods})` : ''}\n` +
     (registers ? `${registers}\n` : '') +
-    `✅ Ingressi oggi: <b>${entries.n}</b> (in tutto ${stats.totals.checkins})\n` +
+    `✅ Ingressi oggi: <b>${entriesToday}</b> (in tutto ${stats.totals.checkins})\n` +
     `💰 Incasso totale edizione: ${formatMoney(stats.totals.grossCents)}` +
     (dates ? `\n\n<b>Posti</b>\n${dates}` : '')
   );
