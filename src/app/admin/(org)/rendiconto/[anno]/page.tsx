@@ -1,4 +1,4 @@
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, NotebookText } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { AdminPage } from '@/components/admin/shell/AdminPage';
 import { EditionsCard } from '@/components/admin/rendiconto/EditionsCard';
@@ -37,15 +37,23 @@ export default async function RendicontoYearPage({ params }: { params: Promise<{
         title={`Rendiconto per cassa ${year}`}
         badge={<Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>}
         back={{ href: '/admin/rendiconto', label: 'Rendiconti' }}
-        subtitle="Modello D. Tocca una voce per vedere da dove viene l’importo o per correggerlo."
+        subtitle="Modello D. Tocca una voce per vedere le singole spese ed entrate che la formano o per aggiungerne. Il dettaglio resta fuori dal documento ufficiale."
         secondaryActions={
-          <ButtonLink href={`${file}.xlsx`} variant="secondary" icon={Download}>
-            Excel
-          </ButtonLink>
+          <>
+            <ButtonLink href={`${file}-con-note.pdf`} variant="secondary" icon={NotebookText} target="_blank">
+              PDF con note
+            </ButtonLink>
+            <ButtonLink href={`${file}-con-note.xlsx`} variant="secondary" icon={Download}>
+              Excel con note
+            </ButtonLink>
+            <ButtonLink href={`${file}.xlsx`} variant="secondary" icon={Download}>
+              Excel ufficiale
+            </ButtonLink>
+          </>
         }
         primaryAction={
           <ButtonLink href={`${file}.pdf`} icon={FileText} target="_blank">
-            Scarica PDF
+            PDF ufficiale
           </ButtonLink>
         }
       />
@@ -68,7 +76,7 @@ export default async function RendicontoYearPage({ params }: { params: Promise<{
             label: 'Modello D',
             content: (
               <Card flush className="mt-4">
-                <ModelTable year={year} values={r.values} computed={r.computed} overrides={r.overrides} previous={r.previous} sources={r.sources} editable={editable} draft={draft} />
+                <ModelTable year={year} values={r.values} computed={r.computed} overrides={r.overrides} previous={r.previous} sources={r.sources} editable={editable} draft={draft} entries={entries} editions={editions} />
               </Card>
             ),
           },

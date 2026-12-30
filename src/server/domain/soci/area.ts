@@ -143,7 +143,7 @@ export type MemberExtras = {
   family: Array<{ token: string; name: string; current: boolean }>;
   receipts: Array<{ year: number; items: Array<{ kind: 'fee' | 'order'; id: string; label: string; date: string; totalCents: number; number: string | null; href: string }> ; totalCents: number }>;
   history: { years: number[]; since: string | null; events: Array<{ title: string; date: string }> };
-  board: Array<{ id: string; kind: string; title: string; body: string | null; meetingAt: string | null; location: string | null; hasFile: boolean; fileName: string | null; publishedAt: string; reply: { reply: string; delegateTo: string | null } | null }>;
+  board: Array<{ id: string; kind: string; title: string; body: string | null; meetingAt: string | null; location: string | null; hasFile: boolean; fileName: string | null; publishedAt: string; reply: { reply: string; delegateTo: string | null } | null; vote: { canVote: boolean; reason: string | null } | null }>;
   volunteer: Array<{ editionId: string; title: string; startsAt: string | null; sessions: Array<{ id: string; label: string }>; mine: { sessionIds: string[]; tasks: string[]; note: string | null } | null }>;
   prefs: { notifyEmail: boolean; notifyWhatsapp: boolean };
 };
@@ -221,6 +221,7 @@ export async function getMemberExtras(token: string, now = new Date()): Promise<
     byYear.set(y, [...(byYear.get(y) ?? []), it]);
   }
   const paidYears = [...new Set(fees.filter((f) => f.status === 'paid').map((f) => f.year))].sort((a, b) => b - a);
+  const paidYearsAll = paidYears;
 
   return {
     family: family.map((f) => ({ token: f.token, name: `${f.firstName} ${f.lastName}`, current: f.token === token })),
@@ -239,6 +240,7 @@ export async function getMemberExtras(token: string, now = new Date()): Promise<
         fileName: b.fileName,
         publishedAt: b.publishedAt!.toISOString(),
         reply: r ? { reply: r.reply, delegateTo: r.delegateTo } : null,
+        vote: b.kind === 'meeting' ? voteRight(m, paidYearsAll, b.meetingAt, now) : null,
       };
     }),
     volunteer: upcoming.map((e) => {
@@ -281,6 +283,23 @@ export async function orderReceiptForMember(token: string, orderId: string): Pro
 
 // ─── Bacheca, assemblee, volontariato, preferenze ─────────────────────────────
 
+/**
+ * Diritto di voto in assemblea (art. 7.1 dello statuto): socio ammesso, iscritto nel libro da almeno
+ * 3 mesi alla data dell'assemblea e in regola con la quota dell'anno in cui si svolge.
+ */
+export function voteRight(m: { status: string; admittedAt: Date | null }, paidYears: number[], meetingAt: Date | null, now = new Date()): { canVote: boolean; reason: string | null } {
+  const at = meetingAt ?? now;
+  if (m.status !== 'admitted' || !m.admittedAt) return { canVote: false, reason: 'Non sei ancora socio.' };
+  const three = new Date(m.admittedAt);
+  three.setMonth(three.getMonth() + 3);
+  if (three.getTime() > at.getTime()) return { canVote: false, reason: `Potrai votare dopo 3 mesi di iscrizione (dal ${new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short' }).format(three)}).` };
+  const year = romeYear(at);
+  if (!paidYears.includes(year)) return { canVote: false, reason: `Per votare serve la quota ${year} pagata.` };
+  return { canVote: true, reason: null };
+}
+
+const normName = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+
 export async function boardFileForMember(token: string, postId: string) {
   if (!z.uuid().safeParse(postId).success) return null;
   const m = await memberByToken(token).catch(() => null);
@@ -303,6 +322,20 @@ export async function replyToMeeting(token: string, input: z.input<typeof ReplyI
   const [p] = await db().select({ kind: memberBoard.kind, meetingAt: memberBoard.meetingAt }).from(memberBoard).where(and(eq(memberBoard.id, data.postId), isNotNull(memberBoard.publishedAt)));
   if (!p || p.kind !== 'meeting') throw new DomainError('NOT_FOUND');
   if (p.meetingAt && p.meetingAt.getTime() < now.getTime()) throw new DomainError('CONFLICT', { message: 'L’assemblea si è già svolta.' });
+  if (data.reply === 'delegate') {
+    const paid = await db().select({ year: membershipFees.year }).from(membershipFees).where(and(eq(membershipFees.memberId, m.id), eq(membershipFees.status, 'paid')));
+    const right = voteRight(m, paid.map((x) => x.year), p.meetingAt, now);
+    if (!right.canVote) throw new DomainError('CONFLICT', { message: `Non puoi delegare il voto: ${right.reason}` });
+    const wanted = normName(data.delegateTo ?? '');
+    if (wanted === normName(`${m.firstName} ${m.lastName}`)) throw new DomainError('VALIDATION', { message: 'Non puoi delegare te stesso.' });
+    const admitted = await db().select({ id: associationMembers.id, first: associationMembers.firstName, last: associationMembers.lastName }).from(associationMembers).where(eq(associationMembers.status, 'admitted'));
+    const match = admitted.find((a) => normName(`${a.first} ${a.last}`) === wanted);
+    if (match) data.delegateTo = `${match.first} ${match.last}`;
+    if (!match) throw new DomainError('VALIDATION', { message: 'Il delegato dev’essere un socio: scrivi nome e cognome come risultano nel libro soci.' });
+    // Art. 7.3: ogni socio presente può avere una sola delega.
+    const others = await db().select({ memberId: memberMeetingReplies.memberId, to: memberMeetingReplies.delegateTo }).from(memberMeetingReplies).where(and(eq(memberMeetingReplies.postId, data.postId), eq(memberMeetingReplies.reply, 'delegate')));
+    if (others.some((o) => o.memberId !== m.id && normName(o.to ?? '') === wanted)) throw new DomainError('CONFLICT', { message: 'Questa persona ha già una delega per questa assemblea: per lo statuto se ne può avere una sola.' });
+  }
   await db()
     .insert(memberMeetingReplies)
     .values({ postId: data.postId, memberId: m.id, reply: data.reply, delegateTo: data.reply === 'delegate' ? data.delegateTo : null })
@@ -380,4 +413,49 @@ export async function memberPresaleUntil(editionId: string, now = new Date()): P
   const { publicFrom } = moduleSettings('member-presale', e.settings) as MemberPresaleSettings;
   const end = presaleEndsAt(publicFrom);
   return end && now < end ? end : null;
+}
+
+/**
+ * Modulo di delega precompilato per un'assemblea pubblicata: dati del socio delegante dal libro soci,
+ * nome del delegato dalla sua risposta. Dei dati del delegato non si mette altro (sono di un altro socio).
+ */
+export async function delegaForMember(token: string, postId: string): Promise<{ pdf: Buffer; fileName: string } | null> {
+  if (!z.uuid().safeParse(postId).success) return null;
+  const m = await memberByToken(token).catch(() => null);
+  if (!m || m.status !== 'admitted') return null;
+  const [p] = await db()
+    .select({ title: memberBoard.title, meetingAt: memberBoard.meetingAt, location: memberBoard.location })
+    .from(memberBoard)
+    .where(and(eq(memberBoard.id, postId), eq(memberBoard.kind, 'meeting'), isNotNull(memberBoard.publishedAt)));
+  if (!p) return null;
+  const [r] = await db().select({ delegateTo: memberMeetingReplies.delegateTo, reply: memberMeetingReplies.reply }).from(memberMeetingReplies).where(and(eq(memberMeetingReplies.postId, postId), eq(memberMeetingReplies.memberId, m.id)));
+  const fmt = (o: Intl.DateTimeFormatOptions) => (p.meetingAt ? new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', ...o }).format(p.meetingAt) : '');
+  const [y, mo, d] = m.birthDate.split('-');
+  const { renderToBuffer } = await import('@react-pdf/renderer');
+  const { DelegaPdf } = await import('@/lib/soci/DelegaPdf');
+  const { pdfImage } = await import('@/server/email/pdf-image');
+  const logo = await pdfImage('/img/Logo_color_sm.png').catch(() => undefined);
+  const pdf = await renderToBuffer(
+    DelegaPdf({
+      d: {
+        logo,
+        delegante: {
+          name: `${m.firstName} ${m.lastName}`,
+          birthPlace: m.birthPlace + (m.birthProvince ? ` (${m.birthProvince})` : ''),
+          birthDate: y && mo && d ? `${d}/${mo}/${y}` : m.birthDate,
+          city: m.city,
+          province: m.province ?? '',
+          postalCode: m.postalCode ?? '',
+          address: m.address,
+          streetNumber: m.streetNumber ?? '',
+        },
+        delegato: r?.reply === 'delegate' ? (r.delegateTo ?? '') : '',
+        meetingDate: fmt({ day: '2-digit', month: '2-digit', year: 'numeric' }),
+        meetingTime: fmt({ hour: '2-digit', minute: '2-digit' }),
+        location: p.location ?? '',
+        title: p.title,
+      },
+    }),
+  );
+  return { pdf, fileName: `delega-assemblea-${p.meetingAt ? p.meetingAt.toISOString().slice(0, 10) : 'soci'}.pdf` };
 }

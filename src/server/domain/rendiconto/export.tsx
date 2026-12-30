@@ -1,6 +1,7 @@
 import 'server-only';
 // PDF ed Excel del rendiconto per cassa di un anno.
 import { renderToBuffer } from '@react-pdf/renderer';
+import { lineDetails } from '@/lib/modello-d';
 import { ModelloDDocument } from '@/lib/pdf/ModelloDPdf';
 import type { Ctx } from '@/server/auth/context-shared';
 import { modelXlsx } from './excel';
@@ -13,7 +14,10 @@ export function fundraisingOf(r: Rendiconto) {
     .map((e) => ({ id: e.id, title: e.title, inCents: e.incomeCents + e.entriesInCents, outCents: e.costCents + e.entriesOutCents, note: r.fundraisingNotes[e.id] ?? '' }));
 }
 
-export async function rendicontoPdf(ctx: Ctx, year: number): Promise<Buffer> {
+/** Voci di dettaglio di ogni riga (versione con note esplicative). */
+export const detailsOf = (r: Rendiconto) => lineDetails(r.values, r.sources);
+
+export async function rendicontoPdf(ctx: Ctx, year: number, withNotes = false): Promise<Buffer> {
   const r = await getRendiconto(ctx, year);
   const pdf = await renderToBuffer(
     <ModelloDDocument
@@ -27,13 +31,14 @@ export async function rendicontoPdf(ctx: Ctx, year: number): Promise<Buffer> {
         legalRepresentative: r.legalRepresentative,
         treasurer: r.treasurer,
         fundraising: fundraisingOf(r),
+        details: withNotes ? detailsOf(r) : undefined,
       }}
     />,
   );
   return Buffer.from(pdf);
 }
 
-export async function rendicontoXlsx(ctx: Ctx, year: number): Promise<Buffer> {
+export async function rendicontoXlsx(ctx: Ctx, year: number, withNotes = false): Promise<Buffer> {
   const r = await getRendiconto(ctx, year);
   return modelXlsx({
     year,
@@ -44,5 +49,5 @@ export async function rendicontoXlsx(ctx: Ctx, year: number): Promise<Buffer> {
     approvedOn: r.approvedOn,
     legalRepresentative: r.legalRepresentative,
     treasurer: r.treasurer,
-  });
+  }, withNotes ? detailsOf(r) : undefined);
 }

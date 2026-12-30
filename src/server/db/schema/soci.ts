@@ -53,6 +53,13 @@ export const associationMembers = pgTable(
     /** Preferenze del socio per le comunicazioni ai soci (le email di servizio partono comunque). */
     notifyEmail: boolean('notify_email').default(true).notNull(),
     notifyWhatsapp: boolean('notify_whatsapp').default(false).notNull(),
+    /** Un escluso può ripresentare domanda solo se il Consiglio lo consente (art. 5.2 dello statuto). */
+    canReapply: boolean('can_reapply').default(false).notNull(),
+    /** Minorenne: la domanda la conferma chi ha la responsabilità genitoriale (art. 3.9). */
+    guardianName: text('guardian_name'),
+    guardianEmail: text('guardian_email'),
+    guardianToken: text('guardian_token'),
+    guardianConfirmedAt: timestamp('guardian_confirmed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

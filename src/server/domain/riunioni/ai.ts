@@ -51,7 +51,7 @@ export async function getOwnAiKeyStatus(ctx: Ctx): Promise<AiKeyStatus> {
 
 const KEY_FORMAT: Record<AiProvider, { re: RegExp; message: string }> = {
   claude: { re: /^sk-ant-[A-Za-z0-9_-]{20,}$/, message: 'Non sembra una chiave API di Claude (inizia con sk-ant-).' },
-  gemini: { re: /^[A-Za-z0-9_-]{30,}$/, message: 'Non sembra una chiave API di Gemini (la copi da Google AI Studio).' },
+  gemini: { re: /^[A-Za-z0-9._-]{30,}$/, message: 'Non sembra una chiave API di Gemini (la copi da Google AI Studio).' },
 };
 
 /** Prova la chiave con una chiamata gratuita (dati del modello). */

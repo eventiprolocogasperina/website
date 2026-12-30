@@ -240,3 +240,28 @@ export function quadrature(values: Values, openingCents: number) {
 
 /** Intestazione di default del rendiconto (dati pubblici dell'associazione, come nel footer del sito). */
 export const DEFAULT_HEADER = 'ASSOCIAZIONE PRO LOCO di GASPERINA APS - C.F. 99330790793 - P.IVA 03923590792\nVia Raffaele Milano, SNC, 88060, Gasperina (CZ)';
+
+// ─── Dettaglio delle voci (versione con note esplicative) ──────────────────
+
+export type DetailItem = { line: LineKey; label: string; detail?: string; date?: string; cents: number };
+
+export type LineDetail = {
+  key: LineKey;
+  label: string;
+  /** Importo della riga nel modello. */
+  cents: number;
+  items: DetailItem[];
+  itemsCents: number;
+  /** Importo della riga meno la somma del dettaglio: scritto a mano, importato o approvato prima. */
+  differenceCents: number;
+};
+
+/** Righe del modello con il loro dettaglio, nell'ordine del modello. Solo quelle con un importo o delle voci. */
+export function lineDetails(values: Values, items: DetailItem[]): LineDetail[] {
+  return LINES.map((l) => {
+    const own = items.filter((i) => i.line === l.key);
+    const itemsCents = own.reduce((s, i) => s + i.cents, 0);
+    const cents = values[l.key] ?? 0;
+    return { key: l.key, label: lineLabel(l.key), cents, items: own, itemsCents, differenceCents: cents - itemsCents };
+  }).filter((d) => d.cents !== 0 || d.items.length > 0);
+}

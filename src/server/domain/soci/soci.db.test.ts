@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { associationMembers, discountsV2, editions, membershipFees } from '@/server/db/schema';
 import { DomainError } from '@/server/domain/errors';
+import { deliverEmail } from '@/server/email/send';
 import { resultMac } from '@/server/integrations/nexi/mac';
 import { anon, createEdition, key, owner, roleOn, type Fixture } from '@/test/fixtures';
 import { closeTestDb, getDb } from '@/test/pg-client';
@@ -122,6 +123,49 @@ describe.skipIf(!enabled)('area soci', () => {
     await soci.markFeeRefunded(owner, { feeId: fee.id, note: 'Storno dal portale Nexi' });
     expect((await feesOf(m.id))[0].status).toBe('refunded');
     expect((await soci.getMemberArea(start.token))?.endReason).toContain('Non residente');
+  });
+
+  it('rifiuto: l’email ricorda il ricorso all’Assemblea entro 60 giorni; chi è escluso rifà domanda solo con il flag', async () => {
+    const p = person('escluso@example.com', { firstName: 'Ugo', payment: 'cash' });
+    const start = await soci.applyForMembership(p);
+    const m = await memberByToken(start.token);
+    await soci.rejectMember(owner, { id: m.id, reason: 'Domanda incompleta', notify: true });
+    const mails = JSON.stringify((deliverEmail as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1));
+    expect(mails).toContain('Entro 60 giorni');
+    expect(mails).toContain('Assemblea dei soci');
+    // Chi è stato respinto può rifare domanda; chi è stato escluso (art. 5.2) solo con il flag.
+    const again = await soci.applyForMembership(p);
+    const m2 = await memberByToken(again.token);
+    const pending = (await feesOf(m2.id)).find((x) => x.status === 'pending')!;
+    await soci.recordFeePayment(owner, { memberId: m2.id, year: pending.year, method: 'cash' });
+    await soci.admitMember(owner, { id: m2.id, notify: false });
+    expect(await errorCode(soci.setCanReapply(owner, { id: m2.id, allowed: true }))).toBe('CONFLICT');
+    await soci.endMembership(owner, { id: m2.id, kind: 'excluded', reason: 'Comportamento contrario allo statuto' });
+    expect(await errorCode(soci.applyForMembership(p))).toBe('CONFLICT');
+    expect(await errorCode(soci.setCanReapply(roleOn('cashier', null), { id: m2.id, allowed: true }))).toBe('FORBIDDEN');
+    await soci.setCanReapply(owner, { id: m2.id, allowed: true });
+    expect((await soci.applyForMembership(p)).token).not.toBe(again.token);
+  });
+
+  it('minorenne: serve il genitore; la quota e l’ammissione aspettano la sua conferma', async () => {
+    const young = new Date();
+    young.setFullYear(young.getFullYear() - 15);
+    const p = person('ragazzo@example.com', { firstName: 'Teo', birthDate: young.toISOString().slice(0, 10), payment: 'cash' });
+    expect(await errorCode(soci.applyForMembership(p))).toBe('VALIDATION');
+    const start = await soci.applyForMembership({ ...p, guardianName: 'Rosa Bianchi', guardianEmail: 'Rosa@Example.com' });
+    expect(start.guardian).toBe(true);
+    const m = await memberByToken(start.token);
+    expect(m).toMatchObject({ guardianEmail: 'rosa@example.com', guardianConfirmedAt: null });
+    expect((await soci.getMemberArea(start.token))?.waitingGuardian).toBe('rosa@example.com');
+    expect(await errorCode(soci.startFeePayment(start.token))).toBe('CONFLICT');
+    expect((await soci.guardianRequest(m.guardianToken!))).toMatchObject({ name: 'Rosa Bianchi', confirmed: false });
+    expect(await soci.guardianRequest('token-sbagliato')).toBeNull();
+    await soci.confirmGuardian(m.guardianToken!);
+    expect((await soci.guardianRequest(m.guardianToken!))?.confirmed).toBe(true);
+    expect((await soci.getMemberArea(start.token))?.waitingGuardian).toBeNull();
+    const pending = (await feesOf(m.id)).find((x) => x.status === 'pending')!;
+    await soci.recordFeePayment(owner, { memberId: m.id, year: pending.year, method: 'cash' });
+    await soci.admitMember(owner, { id: m.id, notify: false });
   });
 
   it('codici soci: solo per chi è in regola, un uso, un biglietto, solo con la sua email', async () => {

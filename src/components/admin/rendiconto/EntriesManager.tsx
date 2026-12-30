@@ -112,9 +112,11 @@ export function EntriesManager({ year, rows, editable, editions }: Props) {
   );
 }
 
-function EntrySheet({
+/** Movimento di prima nota: nuovo (con la voce già scelta, se si apre da una riga del modello) o esistente. */
+export function EntrySheet({
   year,
   row,
+  defaultLine,
   readOnly,
   editions,
   onClose,
@@ -123,6 +125,7 @@ function EntrySheet({
 }: {
   year: number;
   row: EntryRow | null;
+  defaultLine?: string;
   readOnly: boolean;
   editions: Props['editions'];
   onClose: () => void;
@@ -132,7 +135,7 @@ function EntrySheet({
   const today = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({
     entryDate: row?.entryDate ?? (today.startsWith(String(year)) ? today : `${year}-12-31`),
-    line: row ? (row.line ?? 'transfer') : '',
+    line: row ? (row.line ?? 'transfer') : (defaultLine ?? ''),
     description: row?.description ?? '',
     amountCents: row?.amountCents ?? null,
     account: (row?.account ?? 'bank') as 'cash' | 'bank',

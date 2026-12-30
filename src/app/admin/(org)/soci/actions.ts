@@ -9,6 +9,7 @@ import {
   recordFeePayment,
   rejectMember,
   resendAreaLink,
+  setCanReapply,
   updateMember,
   type EndInput,
   type ManualMemberInput,
@@ -52,4 +53,8 @@ export async function deleteBoardPostAction(id: string) {
 }
 export async function notifyBoardPostAction(id: string) {
   return runAction(P, (ctx) => notifyMembersOfPost(ctx, id));
+}
+
+export async function setReapplyAction(id: string, allowed: boolean) {
+  return runAction(P, (ctx) => setCanReapply(ctx, { id, allowed }));
 }

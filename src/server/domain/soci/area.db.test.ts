@@ -147,10 +147,24 @@ describe.skipIf(!enabled)('area soci: seconda parte', () => {
     expect(await area.boardFileForMember(token, draft.id)).toBeNull();
 
     expect(await errorCode(area.replyToMeeting(token, { postId: post.id, reply: 'delegate' }))).toBe('ZOD');
-    await area.replyToMeeting(token, { postId: post.id, reply: 'delegate', delegateTo: 'Lucia Verdi' });
+    // Art. 7.1: appena iscritto non vota né delega; dopo 3 mesi e con la quota dell'anno dell'assemblea sì.
+    expect(x.board.find((b) => b.id === post.id)?.vote?.canVote).toBe(false);
+    expect(await errorCode(area.replyToMeeting(token, { postId: post.id, reply: 'delegate', delegateTo: 'Lucia Verdi' }))).toBe('CONFLICT');
+    await getDb().update(associationMembers).set({ admittedAt: new Date(Date.now() - 365 * 86_400_000) }).where(eq(associationMembers.id, mario.id));
+    const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Europe/Rome', year: 'numeric' }).format(new Date(meetingAt)));
+    if (year !== 2026) await soci.recordFeePayment(owner, { memberId: mario.id, year, method: 'cash' });
+    expect((await area.getMemberExtras(token)).board.find((b) => b.id === post.id)?.vote).toEqual({ canVote: true, reason: null });
+    expect(await errorCode(area.replyToMeeting(token, { postId: post.id, reply: 'delegate', delegateTo: 'Mario Verdi' }))).toBe('VALIDATION');
+    expect(await errorCode(area.replyToMeeting(token, { postId: post.id, reply: 'delegate', delegateTo: 'Uno Sconosciuto' }))).toBe('VALIDATION');
+    await area.replyToMeeting(token, { postId: post.id, reply: 'delegate', delegateTo: 'verdi lucia' });
+    const pdf = await area.delegaForMember(token, post.id);
+    expect(pdf?.pdf.subarray(0, 4).toString()).toBe('%PDF');
+    expect(await area.delegaForMember(await tokenOf(lucia.id), post.id)).not.toBeNull();
+    expect(await area.delegaForMember(token, draft.id)).toBeNull();
     await area.replyToMeeting(await tokenOf(lucia.id), { postId: post.id, reply: 'present' });
     const rows = await board.listBoard(owner);
-    expect(rows.find((r) => r.id === post.id)?.replies).toMatchObject({ present: 1, delegate: 1, absent: 0 });
+    // Mario vota con la delega; Lucia è appena iscritta: presente ma senza voto.
+    expect(rows.find((r) => r.id === post.id)?.replies).toMatchObject({ present: 1, delegate: 1, absent: 0, votes: 1 });
     expect(await errorCode(area.replyToMeeting(token, { postId: draft.id, reply: 'present' }))).toBe('NOT_FOUND');
     expect((await board.notifyMembersOfPost(owner, post.id)).sent).toBeGreaterThanOrEqual(2);
     await board.deleteBoardPost(owner, draft.id);
@@ -194,7 +208,7 @@ describe.skipIf(!enabled)('area soci: seconda parte', () => {
 
   it('tessera per i wallet: solo soci ammessi con numero, senza "Socio N."', async () => {
     const card = await area.walletCardFor(await tokenOf(mario.id), 'https://example.org');
-    expect(card).toMatchObject({ name: 'Mario Verdi', typeLabel: 'Socio ordinario', validLabel: '31/12/2026' });
+    expect(card).toMatchObject({ name: 'Mario Verdi', typeLabel: 'Socio ordinario', validLabel: expect.stringMatching(/^31\/12\/202[67]$/) });
     expect(card!.numberLabel).toMatch(/^\d{4,}$/);
     expect(card!.verifyUrl).toMatch(/^https:\/\/example\.org\/soci\/tessera\//);
     const { googleSaveUrl } = await import('@/server/integrations/wallet/google');

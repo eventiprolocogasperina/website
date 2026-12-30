@@ -27,6 +27,7 @@ const fmtDateTime = (iso: string) => new Intl.DateTimeFormat('it-IT', { timeZone
 
 const NOTICES: Record<string, { tone: string; text: string }> = {
   pagato: { tone: '#15803d', text: 'Pagamento ricevuto, grazie! Ti abbiamo mandato una email di conferma.' },
+  genitore: { tone: '#1b4baa', text: 'Domanda registrata. Abbiamo scritto al genitore: quando conferma dalla sua email potrai versare la quota.' },
   contanti: { tone: '#1b4baa', text: 'Domanda registrata. Versa la quota in contanti alla segreteria della Pro Loco: dopo il pagamento la domanda passa al Consiglio Direttivo.' },
   annullato: { tone: '#b45309', text: 'Pagamento annullato. Puoi riprovare quando vuoi.' },
   rifiutato: { tone: '#b91c1c', text: 'Il pagamento non è andato a buon fine. Riprova o usa un’altra carta.' },
@@ -66,7 +67,11 @@ export default async function MemberAreaPage({ params, searchParams }: { params:
             {area.status === 'awaiting_payment' && (
               <div className="vcard">
                 <h2 className="h3">Quota da versare</h2>
-                <p>La domanda passa al Consiglio Direttivo dopo il pagamento della quota. Puoi versarla in contanti alla segreteria oppure pagarla ora con carta.</p>
+                {area.waitingGuardian ? (
+                  <p>Prima serve la conferma del genitore: gli abbiamo scritto a {area.waitingGuardian}. Dopo potrai versare la quota con carta o in contanti.</p>
+                ) : (
+                  <p>La domanda passa al Consiglio Direttivo dopo il pagamento della quota. Puoi versarla in contanti alla segreteria oppure pagarla ora con carta.</p>
+                )}
                 {area.hasPendingApplicationFee && (
                   <a className="vbtn vbtn-gold" href={`/soci/${token}/paga`} style={{ marginTop: 12, display: 'inline-block' }}>
                     Paga ora con carta
@@ -195,7 +200,19 @@ export default async function MemberAreaPage({ params, searchParams }: { params:
                             Apri {b.fileName ?? 'il documento'}
                           </a>
                         )}
-                        {b.kind === 'meeting' && (!b.meetingAt || new Date(b.meetingAt) > new Date()) && <MeetingReply token={token} postId={b.id} initial={b.reply} />}
+                        {b.kind === 'meeting' && (!b.meetingAt || new Date(b.meetingAt) > new Date()) && (
+                          <>
+                            <p style={{ margin: '6px 0 0', fontSize: 14, fontWeight: 600, color: b.vote?.canVote ? '#15803d' : '#b45309' }}>
+                              {b.vote?.canVote ? '✓ Hai diritto di voto in questa assemblea.' : `Puoi partecipare, ma non votare: ${b.vote?.reason ?? ''}`}
+                            </p>
+                            <MeetingReply token={token} postId={b.id} initial={b.reply} canDelegate={!!b.vote?.canVote} />
+                            {b.vote?.canVote && (
+                              <a href={`/soci/${token}/delega/${b.id}`} target="_blank" rel="noopener" style={{ fontWeight: 700, color: 'var(--blue)', display: 'inline-block', marginTop: 6, fontSize: 14 }}>
+                                Scarica il modulo di delega precompilato (PDF)
+                              </a>
+                            )}
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>
