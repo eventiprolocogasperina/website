@@ -1,14 +1,15 @@
 'use client';
 
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
-import { setOverrideAction } from '@/app/admin/(org)/rendiconto/actions';
-import { Badge, Button, MoneyInput, toast } from '@/components/ui';
+import { saveEntryAction, setOverrideAction } from '@/app/admin/(org)/rendiconto/actions';
+import { Badge, toast } from '@/components/ui';
 import { BANK, CASH, MODEL_SECTIONS, TAX, TAX_INV, lineKey, modelTotals, type LineKey, type Values } from '@/lib/modello-d';
 import { formatMoney } from '@/lib/money';
-import type { Source } from '@/server/domain/rendiconto';
+import type { EntryRow, Source } from '@/server/domain/rendiconto';
+import { EntrySheet } from './EntriesManager';
+import { LinePanel } from './LinePanel';
 
 export type ModelTableProps = {
   year: number;
@@ -21,6 +22,8 @@ export type ModelTableProps = {
   editable: boolean;
   /** Bozza: c'è un valore calcolato da proporre. */
   draft: boolean;
+  entries: EntryRow[];
+  editions: Array<{ id: string; title: string }>;
 };
 
 const money = (c: number | undefined) => <span className="tabular-nums">{formatMoney(c ?? 0)}</span>;
@@ -35,17 +38,17 @@ type RowCtx = {
   draft: boolean;
   open: LineKey | null;
   busy: boolean;
-  draftValue: number | null;
   onToggle: (k: LineKey) => void;
-  onDraft: (v: number | null) => void;
   onSave: (k: LineKey, cents: number | null) => void;
+  onAddEntry: (k: LineKey) => void;
+  onOpenEntry: (id: string) => void;
 };
 
 function Row({ k, label, c }: { k: LineKey; label: string; c: RowCtx }) {
   const isOpen = c.open === k;
   const manual = k in c.overrides;
   const lineSources = c.sources.filter((s) => s.line === k);
-  const expandable = c.editable || lineSources.length > 0;
+  const expandable = true;
   return (
     <>
       <tr className={expandable ? 'cursor-pointer hover:bg-surface-sunken' : undefined} onClick={() => expandable && c.onToggle(k)}>
@@ -68,40 +71,20 @@ function Row({ k, label, c }: { k: LineKey; label: string; c: RowCtx }) {
       {isOpen && (
         <tr className="bg-surface-sunken">
           <td colSpan={c.previous ? 3 : 2} className="px-4 pt-1 pb-3">
-            {lineSources.length > 0 && (
-              <ul className="mb-2 flex flex-col gap-0.5 text-label text-muted">
-                {lineSources.map((s) => (
-                  <li key={s.label} className="flex justify-between gap-4">
-                    {s.href ? (
-                      <Link href={s.href} className="text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
-                        {s.label}
-                      </Link>
-                    ) : (
-                      <span>{s.label}</span>
-                    )}
-                    {money(s.cents)}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {c.draft && (
-              <p className="mb-2 text-label text-muted">
-                Calcolato dai dati del sito e dalla prima nota: <strong className="text-fg">{formatMoney(c.computed[k] ?? 0)}</strong>
-              </p>
-            )}
-            {c.editable && (
-              <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                <MoneyInput value={c.draftValue} onValueChange={c.onDraft} allowNegative={k === CASH || k === BANK} aria-label={`Importo di ${label}`} className="w-36" />
-                <Button size="sm" loading={c.busy} onClick={() => c.onSave(k, c.draftValue ?? 0)}>
-                  Salva importo
-                </Button>
-                {c.draft && manual && (
-                  <Button size="sm" variant="secondary" disabled={c.busy} onClick={() => c.onSave(k, null)}>
-                    Usa il calcolato
-                  </Button>
-                )}
-              </div>
-            )}
+            <LinePanel
+              k={k}
+              label={label}
+              value={c.values[k] ?? 0}
+              computed={c.computed[k] ?? 0}
+              manual={manual}
+              items={lineSources}
+              editable={c.editable}
+              draft={c.draft}
+              busy={c.busy}
+              onAddEntry={() => c.onAddEntry(k)}
+              onOpenEntry={c.onOpenEntry}
+              onSave={(cents) => c.onSave(k, cents)}
+            />
           </td>
         </tr>
       )}
@@ -130,10 +113,10 @@ function Heading({ title, hasPrev }: { title: string; hasPrev: boolean }) {
 }
 
 /** Il Modello D voce per voce: valore, da dove viene, correzione a mano e confronto con l'anno prima. */
-export function ModelTable({ year, values, computed, overrides, previous, sources, editable, draft }: ModelTableProps) {
+export function ModelTable({ year, values, computed, overrides, previous, sources, editable, draft, entries, editions }: ModelTableProps) {
   const router = useRouter();
   const [open, setOpen] = useState<LineKey | null>(null);
-  const [draftValue, setDraftValue] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<{ entry: EntryRow | null; line?: LineKey } | null>(null);
   const [busy, setBusy] = useState(false);
   const t = modelTotals(values);
   const tp = previous ? modelTotals(previous) : null;
@@ -159,13 +142,10 @@ export function ModelTable({ year, values, computed, overrides, previous, source
     draft,
     open,
     busy,
-    draftValue,
-    onToggle: (k) => {
-      setOpen(open === k ? null : k);
-      setDraftValue(values[k] ?? 0);
-    },
-    onDraft: setDraftValue,
+    onToggle: (k) => setOpen(open === k ? null : k),
     onSave: save,
+    onAddEntry: (line) => setSheet({ entry: null, line }),
+    onOpenEntry: (id) => setSheet({ entry: entries.find((e) => e.id === id) ?? null }),
   };
 
   return (
@@ -224,6 +204,24 @@ export function ModelTable({ year, values, computed, overrides, previous, source
           <Row c={c} k={BANK} label="Depositi bancari e postali" />
         </tbody>
       </table>
+      {sheet && (
+        <EntrySheet
+          year={year}
+          row={sheet.entry}
+          defaultLine={sheet.line}
+          readOnly={!editable || !draft}
+          editions={editions}
+          onClose={() => setSheet(null)}
+          onSave={async (input) => {
+            const res = await saveEntryAction(sheet.entry?.id ?? null, input);
+            if (!res.ok) return res.error;
+            toast.success(sheet.entry ? 'Voce aggiornata.' : 'Voce aggiunta alla riga.');
+            setSheet(null);
+            router.refresh();
+            return null;
+          }}
+        />
+      )}
     </div>
   );
 }

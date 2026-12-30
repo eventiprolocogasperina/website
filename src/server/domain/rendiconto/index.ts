@@ -44,7 +44,23 @@ const ROME = sql.raw(`'Europe/Rome'`);
 // ─── Calcolo ───────────────────────────────────────────────────────────────
 
 /** Da dove viene un importo calcolato: per mostrarlo accanto alla voce. */
-export type Source = { line: LineKey; label: string; cents: number; href?: string };
+/** Una voce di dettaglio di una riga del modello: un incasso, un costo o un movimento di prima nota. */
+export type Source = {
+  line: LineKey;
+  kind: 'income' | 'cost' | 'entry';
+  label: string;
+  /** Riga in più (fornitore, conto, evento). */
+  detail?: string;
+  /** aaaa-mm-gg, se la voce ha una data sola. */
+  date?: string;
+  cents: number;
+  href?: string;
+  /** Movimento di prima nota: si modifica dalla riga. */
+  entryId?: string;
+};
+
+const METHOD_LABELS: Record<string, string> = { nexi: 'biglietti online (Nexi)', cash: 'cassa, contanti', card_pos: 'cassa, POS', bank_transfer: 'bonifici' };
+const ACCOUNT_LABELS: Record<string, string> = { cash: 'Cassa contanti', bank: 'Conto bancario' };
 
 export type EditionFlow = {
   id: string;
@@ -116,7 +132,7 @@ export async function computeYear(year: number): Promise<Computed> {
       .where(and(eq(refundsV2.status, 'paid'), ne(refundsV2.method, 'complimentary'), sql`${yearOf(sql`coalesce(${refundsV2.processedAt}, ${refundsV2.updatedAt}) at time zone ${ROME}`)} = ${year}`))
       .groupBy(ordersV2.editionId, refundsV2.method),
     db
-      .select({ editionId: costs.editionId, category: costs.category, line: costs.rendicontoLine, cents: costs.amountCents, method: costs.paymentMethod })
+      .select({ id: costs.id, editionId: costs.editionId, category: costs.category, line: costs.rendicontoLine, cents: costs.amountCents, method: costs.paymentMethod, description: costs.description, supplier: costs.supplier, paidAt: costs.paidAt })
       .from(costs)
       .where(and(isNull(costs.voidedAt), eq(costs.paid, true), isNotNull(costs.paidAt), sql`${yearOf(costs.paidAt)} = ${year}`)),
     db
@@ -136,11 +152,8 @@ export async function computeYear(year: number): Promise<Computed> {
   const sources: Source[] = [];
   const flows: Record<Account, number> = { cash: 0, bank: 0 };
   const addValue = (line: LineKey, cents: number) => (values[line] = (values[line] ?? 0) + cents);
-  const addSource = (line: LineKey, label: string, cents: number, href?: string) => {
-    if (!cents) return;
-    const s = sources.find((x) => x.line === line && x.label === label);
-    if (s) s.cents += cents;
-    else sources.push({ line, label, cents, href });
+  const addSource = (s: Source) => {
+    if (s.cents) sources.push(s);
   };
 
   const flowsByEdition = new Map<string, EditionFlow>();
@@ -155,23 +168,33 @@ export async function computeYear(year: number): Promise<Computed> {
     flows[acc] += p.cents;
     const e = flowsByEdition.get(p.editionId)!;
     e.incomeCents += p.cents;
+    addSource({ line: editionIncomeLine(e.section), kind: 'income', label: `${e.title}: ${METHOD_LABELS[p.method] ?? p.method}`, cents: p.cents, href: `/admin/e/${e.slug}/statistiche` });
   }
   for (const r of ref) {
     const acc = paymentAccount(r.method);
     if (!acc) continue;
     flows[acc] -= r.cents;
-    flowsByEdition.get(r.editionId)!.incomeCents -= r.cents;
+    const e = flowsByEdition.get(r.editionId)!;
+    e.incomeCents -= r.cents;
+    addSource({ line: editionIncomeLine(e.section), kind: 'income', label: `${e.title}: rimborsi pagati`, cents: -r.cents, href: `/admin/e/${e.slug}/rimborsi` });
   }
   for (const e of flowsByEdition.values()) {
     const line = editionIncomeLine(e.section);
     addValue(line, e.incomeCents);
-    addSource(line, `Incassi ${e.title} (biglietti e cassa, meno rimborsi)`, e.incomeCents, `/admin/e/${e.slug}/statistiche`);
   }
   for (const c of costRows) {
     const e = c.editionId ? flowsByEdition.get(c.editionId) : undefined;
     const line = c.line && isLineKey(c.line) ? c.line : costLine(c.category, e?.section ?? null);
     addValue(line, c.cents);
-    addSource(line, e ? `Costi ${e.title}` : 'Costi generali', c.cents, e ? `/admin/e/${e.slug}/costi` : '/admin/costi');
+    addSource({
+      line,
+      kind: 'cost',
+      label: c.description,
+      detail: [e ? e.title : 'Costo generale', c.supplier].filter(Boolean).join(' · '),
+      date: c.paidAt ?? undefined,
+      cents: c.cents,
+      href: e ? `/admin/e/${e.slug}/costi` : '/admin/costi',
+    });
     if (e) e.costCents += c.cents;
     flows[costAccount(c.method)] -= c.cents;
   }
@@ -186,7 +209,7 @@ export async function computeYear(year: number): Promise<Computed> {
     const def = lineByKey(en.line);
     if (!def) continue;
     addValue(en.line, en.amountCents);
-    addSource(en.line, 'Prima nota', en.amountCents, '#prima-nota');
+    addSource({ line: en.line, kind: 'entry', label: en.description, detail: `Prima nota · ${ACCOUNT_LABELS[en.account] ?? en.account}`, date: en.entryDate, cents: en.amountCents, entryId: en.id });
     const sign = def.side === 'E' ? 1 : -1;
     flows[acc] += sign * en.amountCents;
     const e = en.editionId ? flowsByEdition.get(en.editionId) : undefined;

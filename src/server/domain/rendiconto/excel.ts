@@ -1,8 +1,8 @@
 import 'server-only';
 // Modello D in Excel: esportazione (stessa disposizione del modello ministeriale, con le formule
 // dei totali) e importazione di un rendiconto compilato con il modello Excel di Banana o simili.
-import { BANK, CASH, MODEL_SECTIONS, TAX, TAX_INV, lineKey, modelTotals, quadrature, type Values } from '@/lib/modello-d';
-import { readFirstSheet, writeXlsx, XlsxError, type Cell, type CellValue } from './xlsx';
+import { BANK, CASH, MODEL_SECTIONS, TAX, TAX_INV, lineKey, modelTotals, quadrature, type LineDetail, type Values } from '@/lib/modello-d';
+import { readFirstSheet, writeWorkbook, XlsxError, type Cell, type CellValue, type Sheet } from './xlsx';
 
 const euros = (cents: number | undefined) => Math.round(cents ?? 0) / 100;
 
@@ -17,8 +17,11 @@ export type ExcelInput = {
   treasurer: string | null;
 };
 
-/** Il rendiconto in un foglio: A-B-C uscite (anno, anno prima), E-F-G entrate. */
-export function modelXlsx(d: ExcelInput): Buffer {
+/**
+ * Il rendiconto in un foglio: A-B-C uscite (anno, anno prima), E-F-G entrate. Con `details` (versione
+ * con note esplicative) un secondo foglio elenca le voci che formano ogni riga.
+ */
+export function modelXlsx(d: ExcelInput, details?: LineDetail[]): Buffer {
   const rows: Cell[][] = [];
   const add = (...cells: Cell[]) => {
     rows.push(cells);
@@ -154,7 +157,26 @@ export function modelXlsx(d: ExcelInput): Buffer {
   const s2 = add('Cassa e banca al 31/12', money(euros(q.actualCents), `F${cashRow}+F${bankRow}`));
   const diff = add('Differenza (deve essere zero)', money(euros(q.differenceCents), `B${s1}-B${s2}`, true));
   add('Esito controllo', { v: q.differenceCents === 0 ? 'Quadratura OK' : 'Errore quadratura', f: `IF(ROUND(B${diff},2)=0,"Quadratura OK","Errore quadratura")`, s: 1 });
-  return writeXlsx(`Rendiconto ${d.year}`, rows, [62, 14, 14, 2, 62, 14, 14]);
+  const sheets: Sheet[] = [{ name: `Rendiconto ${d.year}`, rows, widths: [62, 14, 14, 2, 62, 14, 14] }];
+  if (details) sheets.push(detailsSheet(d.year, details));
+  return writeWorkbook(sheets);
+}
+
+/** Foglio "Note esplicative": per ogni riga del modello, le voci che la compongono. Uso interno. */
+function detailsSheet(year: number, details: LineDetail[]): Sheet {
+  const rows: Cell[][] = [
+    [{ v: `Note esplicative del rendiconto per cassa ${year}`, s: 4 }],
+    ['Documento di lavoro: non fa parte del rendiconto ufficiale.'],
+    [],
+    [{ v: 'Voce del modello', s: 1 }, { v: 'Data', s: 1 }, { v: 'Descrizione', s: 1 }, { v: 'Dettaglio', s: 1 }, { v: 'Importo', s: 1 }],
+  ];
+  for (const l of details) {
+    rows.push([]);
+    rows.push([{ v: l.label, s: 1 }, null, null, { v: 'Totale della riga', s: 1 }, { v: euros(l.cents), s: 3 }]);
+    for (const i of l.items) rows.push([null, i.date ? i.date.split('-').reverse().join('/') : '', i.label, i.detail ?? '', euros(i.cents)]);
+    if (l.differenceCents) rows.push([null, null, 'Differenza: importo scritto a mano o importato', '', euros(l.differenceCents)]);
+  }
+  return { name: 'Note esplicative', rows, widths: [48, 11, 44, 36, 14] };
 }
 
 // ─── Importazione ──────────────────────────────────────────────────────────

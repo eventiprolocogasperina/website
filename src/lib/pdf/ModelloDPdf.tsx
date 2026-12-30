@@ -1,5 +1,5 @@
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
-import { BANK, CASH, MODEL_SECTIONS, TAX, TAX_INV, lineKey, modelTotals, quadrature, type Values } from '@/lib/modello-d';
+import { BANK, CASH, MODEL_SECTIONS, TAX, TAX_INV, lineKey, modelTotals, quadrature, type LineDetail, type Values } from '@/lib/modello-d';
 
 // Rendiconto per cassa (Modello D, DM 5/3/2020), A4 orizzontale: uscite a sinistra, entrate a
 // destra, ogni voce con l'anno e l'anno precedente. In allegato i rendiconti delle raccolte fondi.
@@ -14,6 +14,8 @@ export type ModelloDData = {
   legalRepresentative: string | null;
   treasurer: string | null;
   fundraising: Array<{ title: string; inCents: number; outCents: number; note: string }>;
+  /** Versione con note esplicative: le voci di ogni riga, in pagine di lavoro in fondo. */
+  details?: LineDetail[];
 };
 
 const s = StyleSheet.create({
@@ -36,6 +38,9 @@ const s = StyleSheet.create({
   ok: { color: '#0f7b3f', fontFamily: 'Helvetica-Bold' },
   ko: { color: '#b42318', fontFamily: 'Helvetica-Bold' },
   note: { marginTop: 4, lineHeight: 1.4 },
+  item: { flexDirection: 'row', borderBottomWidth: 0.3, borderBottomColor: '#eef0f5', paddingVertical: 1 },
+  date: { width: 52, paddingLeft: 10, color: '#5b6377' },
+  muted: { color: '#8a91a3' },
   footer: { position: 'absolute', bottom: 16, left: 28, right: 28, fontSize: 6.5, color: '#8a91a3', flexDirection: 'row', justifyContent: 'space-between' },
 });
 
@@ -197,6 +202,38 @@ export function ModelloDDocument({ d }: { d: ModelloDData }) {
         </View>
         <Footer year={d.year} />
       </Page>
+      {d.details && (
+        <Page size="A4" style={s.page}>
+          <Text style={s.title}>Note esplicative del rendiconto per cassa {d.year}</Text>
+          <Text style={s.sub}>Documento di lavoro: le voci che formano ogni riga. Non fa parte del rendiconto ufficiale.</Text>
+          {d.details.map((l) => (
+            <View key={l.key} style={s.block}>
+              <View style={s.secRow} wrap={false}>
+                <Text style={s.label}>{l.label}</Text>
+                <Text style={s.num}>{fmt(l.cents)}</Text>
+              </View>
+              {l.items.map((i, n) => (
+                <View key={n} style={s.item} wrap={false}>
+                  <Text style={s.date}>{day(i.date ?? null)}</Text>
+                  <Text style={s.label}>
+                    {i.label}
+                    {i.detail ? <Text style={s.muted}> · {i.detail}</Text> : null}
+                  </Text>
+                  <Text style={s.num}>{fmt(i.cents)}</Text>
+                </View>
+              ))}
+              {l.differenceCents !== 0 && (
+                <View style={s.item} wrap={false}>
+                  <Text style={s.date} />
+                  <Text style={[s.label, s.muted]}>Differenza: importo scritto a mano o importato</Text>
+                  <Text style={s.num}>{fmt(l.differenceCents)}</Text>
+                </View>
+              )}
+            </View>
+          ))}
+          <Footer year={d.year} />
+        </Page>
+      )}
       {d.fundraising.length > 0 && (
         <Page size="A4" style={s.page}>
           <Text style={s.title}>Rendiconti delle raccolte pubbliche di fondi occasionali {d.year}</Text>

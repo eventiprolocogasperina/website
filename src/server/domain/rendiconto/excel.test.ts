@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { BANK, CASH, TAX, modelTotals, quadrature, type Values } from '@/lib/modello-d';
+import { BANK, CASH, TAX, lineDetails, modelTotals, quadrature, type Values } from '@/lib/modello-d';
 
 vi.mock('server-only', () => ({}));
 const { modelXlsx, parseModelXlsx } = await import('./excel');
@@ -39,6 +39,25 @@ describe('Modello D in Excel', () => {
     expect(back.approvedOn).toBe('2026-04-27');
     expect(back.legalRepresentative).toBe('Mario Rossi');
     expect(back.treasurer).toBe('Anna Bianchi');
+  });
+
+  it('nella versione con note aggiunge il foglio del dettaglio, con la differenza delle righe scritte a mano', () => {
+    const values: Values = { 'A.E1': 6_000 };
+    const details = lineDetails(values, [
+      { line: 'A.E1', label: 'Quote soci gennaio', date: '2026-01-15', cents: 2_000 },
+      { line: 'A.E1', label: 'Quote soci marzo', cents: 3_000 },
+    ]);
+    expect(details).toEqual([expect.objectContaining({ key: 'A.E1', itemsCents: 5_000, differenceCents: 1_000 })]);
+    const base = { year: 2026, header: 'Prova', values, previous: null, openingCents: 0, approvedOn: null, legalRepresentative: null, treasurer: null };
+    const files = unzip(modelXlsx(base, details));
+    expect([...files.keys()]).toContain('xl/worksheets/sheet2.xml');
+    const notes = files.get('xl/worksheets/sheet2.xml')!.toString();
+    expect(notes).toContain('Quote soci gennaio');
+    expect(notes).toContain('15/01/2026');
+    expect(notes).toContain('Differenza');
+    expect(unzip(modelXlsx(base)).has('xl/worksheets/sheet2.xml')).toBe(false);
+    // L'ufficiale resta leggibile dall'import anche con il foglio in più.
+    expect(parseModelXlsx(modelXlsx(base, details)).current['A.E1']).toBe(6_000);
   });
 
   it('legge testi in linea, numeri e formule con il loro valore', () => {
