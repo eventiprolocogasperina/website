@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn, focusRing } from '@/components/ui';
-import type { TodoCounts } from '@/server/admin/todo';
+import type { TodoBadges } from '@/server/admin/todo';
 import { isActive, type NavGroup } from './nav.config';
 
 export type SidebarProps = {
   groups: NavGroup[];
-  counts: TodoCounts;
+  counts: TodoBadges;
   /** Titolo sopra le voci: "Associazione" o il nome dell'edizione. */
   heading: React.ReactNode;
   /** Chiamata dopo un clic su una voce (chiude il cassetto su mobile). */
@@ -18,10 +18,22 @@ export type SidebarProps = {
 /** Voci della sidebar, generate da nav.config.ts. Cambia col livello (Associazione o Edizione). */
 export function Sidebar({ groups, counts, heading, onNavigate }: SidebarProps) {
   const pathname = usePathname();
+  const back = groups.flatMap((g) => g.items).find((i) => i.back);
+  const shown = groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.back) })).filter((g) => g.items.length > 0);
   return (
     <nav aria-label="Menu principale" className="flex flex-col gap-4 px-3 py-4">
+      {back && (
+        <Link
+          href={back.href}
+          onClick={onNavigate}
+          className={cn('-mb-2 flex h-8 items-center gap-2 rounded-lg px-2 text-label text-muted hover:bg-surface-sunken hover:text-fg', focusRing)}
+        >
+          <back.icon size={16} aria-hidden />
+          <span className="flex-1 truncate">Torna all’associazione</span>
+        </Link>
+      )}
       <div className="px-2 text-caption font-medium tracking-wide text-muted uppercase">{heading}</div>
-      {groups.map((group, i) => (
+      {shown.map((group, i) => (
         <div key={group.label ?? i} className="flex flex-col gap-0.5">
           {group.label && <div className="px-2 pb-1 text-caption text-subtle">{group.label}</div>}
           {group.items.map((item) => {

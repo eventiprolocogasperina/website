@@ -44,6 +44,7 @@ const ERROR_RULES: Array<[RegExp, NodeId]> = [
   [/quota soci/i, 'pagamenti'],
   [/wallet|bacheca soci/i, 'sito'],
   [/riunioni|claude|gemini/i, 'altro'],
+  [/novità admin|panoramica admin/i, 'altro'],
   [/nexi|pagamento/i, 'pagamenti'],
   [/scanner/i, 'ingresso'],
   [/cassa/i, 'cassa'],

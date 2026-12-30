@@ -8,7 +8,7 @@ import { usePathname } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTheme } from '@/components/ThemeProvider';
 import { cn, focusRing, IconButton, Kbd, Toaster, TooltipProvider } from '@/components/ui';
-import type { TodoCounts } from '@/server/admin/todo';
+import type { TodoSummary } from '@/server/admin/todo';
 import type { Permission } from '@/server/auth/permissions';
 import { ACTIVE_STATUSES, type EditionSummary } from '@/server/domain/editions/types';
 import { Breadcrumbs, type Crumb } from './Breadcrumbs';
@@ -27,7 +27,7 @@ export type ShellAccess = { org: Permission[]; editions: Record<string, Permissi
 export type AdminShellProps = {
   /** Edizioni su cui l'utente ha almeno un permesso. */
   editions: EditionSummary[];
-  counts: TodoCounts;
+  todo: TodoSummary;
   /** Ultima edizione scelta (cookie), usata fuori dal livello edizione. */
   cookieEdition: string | null;
   user: ShellUser;
@@ -50,7 +50,7 @@ function Brand() {
  * Il contenuto (main) NON è dentro .ui-root: le pagine precedenti al rifacimento mantengono i loro stili,
  * le pagine nuove si avvolgono da sole in .ui-root (vedi AdminPage).
  */
-export function AdminShell({ editions, counts, cookieEdition, user, access, children }: AdminShellProps) {
+export function AdminShell({ editions, todo, cookieEdition, user, access, children }: AdminShellProps) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -72,9 +72,10 @@ export function AdminShell({ editions, counts, cookieEdition, user, access, chil
   const currentEditionNav = useMemo(() => (current ? navFor(current) : []), [current, access]);
 
   const crumbs: Crumb[] = useMemo(() => {
-    const root: Crumb = routeEdition ? { label: routeEdition.title, href: `/admin/e/${routeEdition.slug}` } : { label: 'Pro Loco Gasperina', href: '/admin' };
+    const home: Crumb = { label: 'Pro Loco Gasperina', href: '/admin' };
+    const root: Crumb = routeEdition ? { label: routeEdition.title, href: `/admin/e/${routeEdition.slug}` } : home;
     const found = findActive(groups, pathname);
-    const out: Crumb[] = [root];
+    const out: Crumb[] = routeEdition ? [home, root] : [root];
     if (found && found.item.href !== root.href) {
       if (found.group?.label && found.group.label !== found.item.label) out.push({ label: found.group.label });
       out.push({ label: found.item.label, href: found.item.href });
@@ -94,7 +95,7 @@ export function AdminShell({ editions, counts, cookieEdition, user, access, chil
   useShortcuts({ onOpenPalette: () => setPaletteOpen(true), goTo });
 
   const heading = routeEdition ? routeEdition.title : 'Associazione';
-  const sidebar = (onNavigate?: () => void) => <Sidebar groups={groups} counts={counts} heading={heading} onNavigate={onNavigate} />;
+  const sidebar = (onNavigate?: () => void) => <Sidebar groups={groups} counts={todo.badges} heading={heading} onNavigate={onNavigate} />;
 
   return (
     <TooltipProvider>
@@ -148,7 +149,7 @@ export function AdminShell({ editions, counts, cookieEdition, user, access, chil
           </button>
           <div className="ml-auto flex items-center gap-1 md:ml-2">
             <IconButton icon={Search} label="Cerca (⌘K)" className="md:hidden" onClick={() => setPaletteOpen(true)} />
-            <NotificationsBell counts={counts} />
+            <NotificationsBell todo={todo} />
             <IconButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Tema chiaro' : 'Tema scuro'} onClick={toggleTheme} className="hidden sm:inline-flex" />
             <UserMenu user={user} />
           </div>

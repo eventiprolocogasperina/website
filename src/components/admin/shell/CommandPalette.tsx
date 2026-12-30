@@ -159,7 +159,7 @@ export function CommandPalette({ open, onOpenChange, navGroups, editions, curren
               {navGroups.map(({ title, groups }) => (
                 <Command.Group key={title} heading={`Vai a · ${title}`} className={groupClass}>
                   {groups.flatMap((g) =>
-                    g.items.map((item) => {
+                    g.items.filter((item) => !item.back).map((item) => {
                       const Icon = item.icon;
                       return (
                         <Item
