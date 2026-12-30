@@ -135,6 +135,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'membership.rejected': 'Domanda d’iscrizione respinta',
   'membership.withdrawn': 'Recesso del socio',
   'membership.excluded': 'Socio escluso',
+  'membership.guardian_confirmed': 'Il genitore ha confermato la domanda del minorenne',
+  'membership.reapply_set': 'Cambiato il permesso di ripresentare la domanda',
   'membership.added': 'Socio inserito a mano',
   'membership.updated': 'Dati del socio modificati',
   'membership.contacts_updated': 'Contatti aggiornati dal socio',

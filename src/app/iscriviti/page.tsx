@@ -26,7 +26,16 @@ interface FormData {
   pagamento: 'online' | 'cash';
   statuto: boolean;
   privacy: boolean;
+  genitoreNome: string;
+  genitoreEmail: string;
 }
+
+/** Minorenne oggi, dalla data di nascita AAAA-MM-GG. */
+const isMinor = (d: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const [y, m, g] = d.split('-').map(Number);
+  return `${y + 18}-${String(m).padStart(2, '0')}-${String(g).padStart(2, '0')}` > new Date().toISOString().slice(0, 10);
+};
 
 const initialForm: FormData = {
   nome: '', cognome: '', luogoNascita: '', provNascita: '', dataNascita: '',
@@ -35,6 +44,7 @@ const initialForm: FormData = {
   tipoSocio: 'ordinario', quotaSostenitore: '',
   tesseraCartacea: false, pagamento: 'online',
   statuto: false, privacy: false,
+  genitoreNome: '', genitoreEmail: '',
 };
 
 export default function IscrivitiPage() {
@@ -61,6 +71,10 @@ export default function IscrivitiPage() {
       e.codiceFiscale = 'Codice fiscale non valido';
     if (!form.cellulare.trim()) e.cellulare = 'Richiesto';
     if (!form.email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) e.email = 'Email non valida';
+    if (isMinor(form.dataNascita)) {
+      if (form.genitoreNome.trim().length < 3) e.genitoreNome = 'Richiesto';
+      if (!form.genitoreEmail.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) e.genitoreEmail = 'Email non valida';
+    }
     if (!form.statuto) e.statuto = 'Accettazione richiesta';
     if (!form.privacy) e.privacy = 'Consenso richiesto';
     setErrors(e);
@@ -79,14 +93,18 @@ export default function IscrivitiPage() {
       postalCode: form.cap, address: form.indirizzo, streetNumber: form.civico, phone: form.cellulare, email: form.email,
       memberType: form.tipoSocio, extraEuro: form.tipoSocio === 'sostenitore' && form.quotaSostenitore ? Number(form.quotaSostenitore) : null,
       wantsPaperCard: form.tesseraCartacea, payment: form.pagamento, statute: form.statuto as true, privacy: form.privacy as true,
+      guardianName: isMinor(form.dataNascita) ? form.genitoreNome : null, guardianEmail: isMinor(form.dataNascita) ? form.genitoreEmail : null,
     });
     if (!res.ok) {
       setLoading(false);
       setApiError(res.error);
       return;
     }
-    // Carta: pagina che porta a Nexi; contanti: area soci con le istruzioni.
-    if (res.data.cash) {
+    // Minorenne: aspetta la conferma del genitore. Carta: pagina che porta a Nexi; contanti: area soci con le istruzioni.
+    if (res.data.guardian) {
+      setSubmitted(true);
+      router.push(`/soci/${res.data.token}?esito=genitore`);
+    } else if (res.data.cash) {
       setSubmitted(true);
       router.push(`/soci/${res.data.token}?esito=contanti`);
     } else window.location.assign(`/soci/${res.data.token}/paga`);
@@ -133,6 +151,17 @@ export default function IscrivitiPage() {
                 <label>Provincia<input value={form.provNascita} onChange={handleChange('provNascita')} placeholder="CZ" /></label>
                 <label>Data di nascita *<input type="date" value={form.dataNascita} onChange={handleChange('dataNascita')} autoComplete="bday" />{err("dataNascita")}</label>
               </fieldset>
+
+              {isMinor(form.dataNascita) && (
+                <fieldset>
+                  <legend>Genitore o tutore</legend>
+                  <p className="muted full" style={{ fontSize: 14.5, margin: 0 }}>
+                    Chi ha meno di 18 anni si iscrive con il consenso di chi ha la responsabilità genitoriale (art. 3.9 dello statuto). Gli mandiamo un’email: la domanda va avanti quando la conferma.
+                  </p>
+                  <label>Nome e cognome del genitore *<input value={form.genitoreNome} onChange={handleChange('genitoreNome')} />{err("genitoreNome")}</label>
+                  <label>Email del genitore *<input type="email" value={form.genitoreEmail} onChange={handleChange('genitoreEmail')} />{err("genitoreEmail")}</label>
+                </fieldset>
+              )}
 
               <fieldset>
                 <legend>Residenza</legend>

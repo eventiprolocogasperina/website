@@ -8,7 +8,7 @@ import { formatDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { FEE_METHOD_LABELS, FEE_STATUS_LABELS, MEMBER_STATUS_LABELS, type MemberStatus } from '@/lib/soci/rules';
 import type { MemberRow } from '@/server/domain/soci';
-import { addMemberAction, admitMemberAction, endMembershipAction, recordFeeAction, refundFeeAction, rejectMemberAction, resendLinkAction, updateMemberAction } from './actions';
+import { addMemberAction, admitMemberAction, setReapplyAction, endMembershipAction, recordFeeAction, refundFeeAction, rejectMemberAction, resendLinkAction, updateMemberAction } from './actions';
 
 const TONES: Record<MemberStatus, BadgeTone> = { awaiting_payment: 'warning', applied: 'info', admitted: 'success', rejected: 'neutral', withdrawn: 'neutral', excluded: 'danger' };
 
@@ -159,6 +159,12 @@ function MemberSheet({ row, feeYear, onClose }: { row: MemberRow; feeYear: numbe
         <div className="flex flex-col gap-5">
           {(row.status === 'applied' || row.status === 'awaiting_payment') && (
             <Card title="Domanda da valutare">
+              {row.guardian && (
+                <p className={`mb-3 text-label ${row.guardian.confirmedAt ? 'text-muted' : 'font-semibold text-warning'}`}>
+                  Minorenne · genitore {row.guardian.name} ({row.guardian.email}):{' '}
+                  {row.guardian.confirmedAt ? `ha confermato il ${formatDate(row.guardian.confirmedAt, 'short')}` : 'non ha ancora confermato, non si può ammettere'}
+                </p>
+              )}
               <p className="mb-3 text-label text-muted">
                 {row.status === 'applied'
                   ? 'Quota pagata. Ammettila o respingila come deciso dal Consiglio direttivo.'
@@ -166,7 +172,7 @@ function MemberSheet({ row, feeYear, onClose }: { row: MemberRow; feeYear: numbe
               </p>
               <Checkbox label="Avvisa per email" checked={notify} onCheckedChange={setNotify} />
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button icon={UserCheck} disabled={busy || row.status !== 'applied'} onClick={() => run(() => admitMemberAction(row.id, notify), (d) => `Socio ammesso con il numero ${(d as { number: number } | undefined)?.number ?? ''}`).then((ok) => ok && onClose())}>
+                <Button icon={UserCheck} disabled={busy || row.status !== 'applied' || (!!row.guardian && !row.guardian.confirmedAt)} onClick={() => run(() => admitMemberAction(row.id, notify), (d) => `Socio ammesso con il numero ${(d as { number: number } | undefined)?.number ?? ''}`).then((ok) => ok && onClose())}>
                   Ammetti
                 </Button>
               </div>
@@ -199,6 +205,17 @@ function MemberSheet({ row, feeYear, onClose }: { row: MemberRow; feeYear: numbe
                   </Button>
                 </div>
               </div>
+            </Card>
+          )}
+
+          {row.status === 'excluded' && (
+            <Card title="Nuova domanda">
+              <p className="mb-3 text-label text-muted">Per lo statuto (art. 5.2) chi è escluso non può ripresentare domanda. Attivalo solo se il Consiglio lo consente.</p>
+              <Checkbox
+                label="Può ripresentare la domanda dal sito"
+                checked={row.canReapply}
+                onCheckedChange={(c) => run(() => setReapplyAction(row.id, !!c), c ? 'Potrà ripresentare la domanda' : 'Non potrà ripresentare la domanda')}
+              />
             </Card>
           )}
 

@@ -90,7 +90,7 @@ export function WithdrawalButton({ token, requested }: { token: string; requeste
 
 // ─── Seconda parte dell'area ──────────────────────────────────────────────────
 
-export function MeetingReply({ token, postId, initial }: { token: string; postId: string; initial: { reply: string; delegateTo: string | null } | null }) {
+export function MeetingReply({ token, postId, initial, canDelegate }: { token: string; postId: string; initial: { reply: string; delegateTo: string | null } | null; canDelegate: boolean }) {
   const router = useRouter();
   const [reply, setReply] = useState(initial?.reply ?? '');
   const [delegateTo, setDelegateTo] = useState(initial?.delegateTo ?? '');
@@ -111,12 +111,13 @@ export function MeetingReply({ token, postId, initial }: { token: string; postId
     <div style={{ marginTop: 10 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {opt('present', 'Ci sarò')}
-        {opt('delegate', 'Do la delega')}
+        {canDelegate && opt('delegate', 'Do la delega')}
         {opt('absent', 'Non ci sarò')}
       </div>
       {reply === 'delegate' && (
         <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <input value={delegateTo} onChange={(e) => setDelegateTo(e.target.value)} placeholder="Nome e cognome del socio delegato" style={{ flex: '1 1 220px' }} />
+          <span className="muted" style={{ flexBasis: '100%', fontSize: 13 }}>Il delegato dev’essere un socio e può avere una sola delega (art. 7.3). Porta all’assemblea il modulo firmato con la copia del tuo documento.</span>
           <button type="button" className="vbtn" style={{ fontSize: 14 }} onClick={() => save('delegate')}>
             Salva delega
           </button>

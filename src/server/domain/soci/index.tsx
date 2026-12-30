@@ -88,12 +88,22 @@ export const ApplyInput = PersonFields.extend({
   payment: z.enum(['online', 'cash']).default('online'),
   statute: z.literal(true, { error: 'Serve l’accettazione dello statuto.' }),
   privacy: z.literal(true, { error: 'Serve il consenso al trattamento dei dati.' }),
+  /** Minorenne: chi ha la responsabilità genitoriale conferma la domanda dalla sua email (art. 3.9). */
+  guardianName: z.string().trim().max(120).nullish(),
+  guardianEmail: z.string().trim().toLowerCase().max(200).email('Scrivi l’email del genitore.').nullish().or(z.literal('')),
   /** Campo nascosto anti-bot. */
   website: z.string().max(0).optional(),
 });
 export type ApplyInput = z.input<typeof ApplyInput>;
 
-export type PaymentStart = { token: string; code: string; totalCents: number; cash?: boolean };
+export type PaymentStart = { token: string; code: string; totalCents: number; cash?: boolean; guardian?: boolean };
+
+/** Minorenne alla data `now` (data di nascita AAAA-MM-GG). */
+export function isMinor(birthDate: string, now = new Date()): boolean {
+  const [y, m, d] = birthDate.split('-').map(Number);
+  const today = now.toISOString().slice(0, 10);
+  return `${String(y + 18).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` > today;
+}
 
 function newFeeCode(year: number) {
   return `${feeCodePrefix(year)}-${randomCode(4)}`;
@@ -127,6 +137,10 @@ export async function applyForMembership(input: ApplyInput, now = new Date()): P
   if (data.website) throw new DomainError('VALIDATION');
   const amounts = feeAmounts(data.memberType, data.extraEuro);
   const year = feeYearFor(now);
+  const minor = isMinor(data.birthDate, now);
+  if (minor && (!data.guardianName || data.guardianName.length < 3)) throw new DomainError('VALIDATION', { message: 'Per chi ha meno di 18 anni scrivi nome e cognome del genitore.' });
+  if (minor && !data.guardianEmail) throw new DomainError('VALIDATION', { message: 'Per chi ha meno di 18 anni scrivi l’email del genitore: confermerà lui la domanda.' });
+  if (minor && data.guardianEmail === data.email) throw new DomainError('VALIDATION', { message: 'L’email del genitore dev’essere diversa da quella del ragazzo.' });
   const person = {
     firstName: data.firstName,
     lastName: data.lastName,
@@ -145,6 +159,8 @@ export async function applyForMembership(input: ApplyInput, now = new Date()): P
     wantsPaperCard: data.wantsPaperCard,
     statuteAcceptedAt: now,
     privacyAcceptedAt: now,
+    guardianName: minor ? data.guardianName! : null,
+    guardianEmail: minor ? (data.guardianEmail as string) : null,
   };
   try {
     const started: PaymentStart = await withTransaction(async (tx) => {
@@ -158,15 +174,29 @@ export async function applyForMembership(input: ApplyInput, now = new Date()): P
           message: 'Per questo codice fiscale c’è già una domanda o un’iscrizione. Entra nell’area soci con la tua email oppure scrivici.',
         });
       }
+      // Art. 5.2 dello statuto: l'escluso non ripresenta domanda, salvo permesso dato in Admin › Soci.
+      if (!open) {
+        const [excluded] = await tx
+          .select({ canReapply: associationMembers.canReapply })
+          .from(associationMembers)
+          .where(and(eq(associationMembers.taxCode, data.taxCode), eq(associationMembers.status, 'excluded')))
+          .orderBy(desc(associationMembers.endedAt))
+          .limit(1);
+        if (excluded && !excluded.canReapply)
+          throw new DomainError('CONFLICT', { message: 'Per questo codice fiscale non è possibile ripresentare la domanda online. Scrivi a iscrizioni@prolocogasperina.it.' });
+      }
       let memberId: string;
       let token: string;
+      // Il genitore conferma una volta; se cambia la sua email serve una nuova conferma.
+      const sameGuardian = open && minor && open.guardianEmail === person.guardianEmail && open.guardianConfirmedAt;
+      const guardian = minor ? (sameGuardian ? { guardianToken: open!.guardianToken, guardianConfirmedAt: open!.guardianConfirmedAt } : { guardianToken: randomToken(), guardianConfirmedAt: null }) : { guardianToken: null, guardianConfirmedAt: null };
       if (open) {
-        await tx.update(associationMembers).set({ ...person, appliedAt: now, updatedAt: now }).where(eq(associationMembers.id, open.id));
+        await tx.update(associationMembers).set({ ...person, ...guardian, appliedAt: now, updatedAt: now }).where(eq(associationMembers.id, open.id));
         memberId = open.id;
         token = open.accessToken;
       } else {
         token = randomToken();
-        const [row] = await tx.insert(associationMembers).values({ ...person, accessToken: token, appliedAt: now }).returning({ id: associationMembers.id });
+        const [row] = await tx.insert(associationMembers).values({ ...person, ...guardian, accessToken: token, appliedAt: now }).returning({ id: associationMembers.id });
         memberId = row.id;
       }
       const [pending] = await tx
@@ -179,10 +209,19 @@ export async function applyForMembership(input: ApplyInput, now = new Date()): P
         fee = undefined;
       }
       if (!fee) fee = await insertFee(tx, { memberId, year, ...amounts });
-      return { token, code: fee.code, totalCents: fee.totalCents, cash: data.payment === 'cash' };
+      return {
+        token,
+        code: fee.code,
+        totalCents: fee.totalCents,
+        cash: data.payment === 'cash',
+        guardian: minor && !guardian.guardianConfirmedAt,
+        guardianToken: guardian.guardianToken,
+      } as PaymentStart & { guardianToken: string | null };
     });
-    if (started.cash) await afterCashApplication(started, data.email, data.firstName);
-    return started;
+    const { guardianToken, ...result } = started as PaymentStart & { guardianToken: string | null };
+    if (result.guardian && guardianToken) await askGuardian(guardianToken, person.guardianEmail!, person.guardianName!, data.firstName, data.lastName);
+    else if (result.cash) await afterCashApplication(result, data.email, data.firstName);
+    return result;
   } catch (error) {
     if (isUnique(error, 'association_members_tax_code_open_uq')) throw new DomainError('CONFLICT', { message: 'Domanda già inviata: ricarica la pagina.' });
     throw error;
@@ -212,12 +251,80 @@ async function afterCashApplication(started: PaymentStart, email: string, firstN
 }
 
 /** Quota da pagare dall'area soci: la domanda non ancora pagata, o il rinnovo di un socio. */
+/** Email al genitore con il link per confermare la domanda del minorenne. */
+async function askGuardian(guardianToken: string, to: string, guardianName: string, firstName: string, lastName: string) {
+  try {
+    await sendLoggedEmail(
+      actionEmail({
+        sender: 'iscrizioni',
+        to,
+        subject: `Conferma l’iscrizione di ${firstName} alla Pro Loco`,
+        intro: `Gentile ${guardianName}, è stata inviata una domanda d’iscrizione alla Pro Loco Gasperina APS per ${firstName} ${lastName}, che ha meno di 18 anni. Per lo statuto (art. 3.9) la domanda la sottoscrive chi ha la responsabilità genitoriale: se sei d’accordo, confermala dal pulsante.`,
+        button: 'Confermo la domanda',
+        url: `${siteUrl()}/iscriviti/conferma/${guardianToken}`,
+        outro: 'Se non ne sai nulla, ignora questa email: senza conferma la domanda non va avanti.',
+      }),
+      { templateKey: 'membership.guardian_request' },
+    );
+  } catch (error) {
+    log.error('Email al genitore per la domanda socio non inviata', { error });
+  }
+}
+
+export type GuardianView = { name: string; minorName: string; confirmed: boolean };
+
+export async function guardianRequest(guardianToken: string): Promise<GuardianView | null> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(guardianToken)) return null;
+  const [m] = await getDb().select().from(associationMembers).where(eq(associationMembers.guardianToken, guardianToken));
+  if (!m || !['awaiting_payment', 'applied', 'admitted'].includes(m.status)) return null;
+  return { name: m.guardianName ?? '', minorName: `${m.firstName} ${m.lastName}`, confirmed: !!m.guardianConfirmedAt };
+}
+
+/** Il genitore conferma: la domanda può essere pagata (carta) o incassata e valutata. */
+export async function confirmGuardian(guardianToken: string, now = new Date()): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(guardianToken)) throw new DomainError('NOT_FOUND');
+  const [m] = await getDb().select().from(associationMembers).where(eq(associationMembers.guardianToken, guardianToken));
+  if (!m || !['awaiting_payment', 'applied', 'admitted'].includes(m.status)) throw new DomainError('NOT_FOUND');
+  if (m.guardianConfirmedAt) return;
+  await getDb().update(associationMembers).set({ guardianConfirmedAt: now, updatedAt: now }).where(eq(associationMembers.id, m.id));
+  await audit(getDb(), null, 'membership.guardian_confirmed', { entityType: 'member', entityId: m.id });
+  const [fee] = await getDb().select().from(membershipFees).where(and(eq(membershipFees.memberId, m.id), eq(membershipFees.status, 'pending')));
+  const to = [...new Set([m.email, m.guardianEmail].filter(Boolean) as string[])];
+  for (const addr of to) {
+    await sendLoggedEmail(
+      actionEmail({
+        sender: 'iscrizioni',
+        to: addr,
+        subject: 'Domanda d’iscrizione confermata dal genitore',
+        intro: `La domanda di ${m.firstName} ${m.lastName} è confermata. ${fee ? 'Ora si può versare la quota: con carta dall’area soci, oppure in contanti alla segreteria. Dopo il pagamento il Consiglio direttivo valuterà la domanda.' : 'Il Consiglio direttivo la valuterà a breve.'}`,
+        ...(fee ? { details: [['Codice', fee.code], ['Quota', formatMoney(fee.totalCents)]] as Array<[string, string]> } : {}),
+        button: 'Apri l’area soci',
+        url: `${siteUrl()}/soci/${m.accessToken}`,
+        outro: 'Per qualsiasi domanda rispondi a questa email.',
+      }),
+      { templateKey: 'membership.guardian_confirmed' },
+    );
+  }
+}
+
+/** Il Consiglio consente (o no) a un escluso di ripresentare domanda (art. 5.2). */
+export async function setCanReapply(ctx: Ctx, input: { id: string; allowed: boolean }): Promise<void> {
+  assertManage(ctx);
+  const data = z.object({ id: z.uuid(), allowed: z.boolean() }).parse(input);
+  const [m] = await getDb().update(associationMembers).set({ canReapply: data.allowed, updatedAt: new Date() }).where(and(eq(associationMembers.id, data.id), eq(associationMembers.status, 'excluded'))).returning({ id: associationMembers.id });
+  if (!m) throw new DomainError('CONFLICT', { message: 'Il permesso vale solo per un socio escluso.' });
+  await audit(getDb(), ctx, 'membership.reapply_set', { entityType: 'member', entityId: m.id, after: { allowed: data.allowed } });
+}
+
+const needsGuardian = (m: { birthDate: string; guardianEmail: string | null; guardianConfirmedAt: Date | null }, now = new Date()) => !!m.guardianEmail && !m.guardianConfirmedAt && isMinor(m.birthDate, now);
+
 export async function startFeePayment(token: string, now = new Date()): Promise<PaymentStart> {
   return withTransaction(async (tx) => {
     const [m] = await tx.select().from(associationMembers).where(eq(associationMembers.accessToken, token)).for('update');
     if (!m) throw new DomainError('NOT_FOUND');
     const [pending] = await tx.select().from(membershipFees).where(and(eq(membershipFees.memberId, m.id), eq(membershipFees.status, 'pending')));
     if (m.status === 'awaiting_payment') {
+      if (needsGuardian(m, now)) throw new DomainError('CONFLICT', { message: 'Prima serve la conferma del genitore.' });
       if (!pending) throw new DomainError('CONFLICT', { message: 'Compila di nuovo la domanda d’iscrizione.' });
       return { token, code: pending.code, totalCents: pending.totalCents };
     }
@@ -418,6 +525,8 @@ export type MemberAreaView = {
   canRenew: boolean;
   renewYear: number;
   hasPendingApplicationFee: boolean;
+  /** Email del genitore che deve ancora confermare (minorenne). */
+  waitingGuardian: string | null;
   fees: Array<{ id: string; year: number; code: string; totalCents: number; status: FeeStatus; method: string | null; paidAt: string | null; receipt: string | null }>;
   codes: Array<{ code: string; edition: string; editionSlug: string; editionStatus: string; kind: 'percent' | 'fixed'; value: number; used: boolean; active: boolean }>;
   orders: Array<{ code: string; edition: string; status: string; totalCents: number; accessToken: string; createdAt: string }>;
@@ -472,7 +581,8 @@ export async function getMemberArea(token: string, now = new Date()): Promise<Me
     validYear,
     canRenew: m.status === 'admitted' && !paidYears.includes(renewYear),
     renewYear,
-    hasPendingApplicationFee: m.status === 'awaiting_payment' && fees.some((f) => f.status === 'pending'),
+    hasPendingApplicationFee: m.status === 'awaiting_payment' && fees.some((f) => f.status === 'pending') && !needsGuardian(m, now),
+    waitingGuardian: needsGuardian(m, now) ? (m.guardianEmail ?? '') : null,
     fees: fees.map((f) => ({
       id: f.id,
       year: f.year,
@@ -612,6 +722,8 @@ export type MemberRow = {
   endReason: string | null;
   withdrawalRequestedAt: string | null;
   notes: string | null;
+  canReapply: boolean;
+  guardian: { name: string; email: string; confirmedAt: string | null } | null;
   paidYears: number[];
   fees: MemberAreaView['fees'];
 };
@@ -651,6 +763,8 @@ export async function listMembers(ctx: Ctx): Promise<MemberRow[]> {
       endReason: m.endReason,
       withdrawalRequestedAt: m.withdrawalRequestedAt?.toISOString() ?? null,
       notes: m.notes,
+      canReapply: m.canReapply,
+      guardian: m.guardianEmail ? { name: m.guardianName ?? '', email: m.guardianEmail, confirmedAt: m.guardianConfirmedAt?.toISOString() ?? null } : null,
       paidYears: own.filter((f) => f.status === 'paid').map((f) => f.year),
       fees: own.map((f) => ({
         id: f.id,
@@ -685,6 +799,7 @@ export async function admitMember(ctx: Ctx, input: { id: string; notify: boolean
   const m = await withTransaction(async (tx) => {
     const m = await lockMember(tx, input.id);
     if (m.status !== 'applied') throw new DomainError('CONFLICT', { message: m.status === 'awaiting_payment' ? 'La quota non risulta ancora pagata.' : 'La domanda non è da valutare.' });
+    if (needsGuardian(m, now)) throw new DomainError('CONFLICT', { message: 'Manca la conferma del genitore (socio minorenne).' });
     const number = await nextMemberNumber(tx);
     await tx.update(associationMembers).set({ status: 'admitted', number, admittedAt: now, updatedAt: now }).where(eq(associationMembers.id, m.id));
     await audit(tx, ctx, 'membership.admitted', { entityType: 'member', entityId: m.id, after: { number } });
@@ -723,14 +838,14 @@ export async function rejectMember(ctx: Ctx, input: z.input<typeof RejectInput>,
     await audit(tx, ctx, 'membership.rejected', { entityType: 'member', entityId: m.id });
     return m;
   });
-  if (data.notify && m.status === 'applied') {
+  if (data.notify) {
     await sendLoggedEmail(
       actionEmail({
         sender: 'iscrizioni',
         to: m.email,
         subject: 'Esito della domanda d’iscrizione',
         intro: `Ciao ${m.firstName}, il Consiglio direttivo non ha accolto la tua domanda d’iscrizione. Motivo: ${data.reason}`,
-        outro: 'La quota che hai versato ti verrà restituita. Per qualsiasi domanda rispondi a questa email o scrivici dal sito.',
+        outro: 'Se hai versato la quota ti verrà restituita. Entro 60 giorni da questa comunicazione puoi chiedere che sulla domanda si pronunci l’Assemblea dei soci (art. 3.13 dello statuto): basta rispondere a questa email. Per qualsiasi domanda scrivici.',
       }),
       { templateKey: 'membership.rejected' },
     );

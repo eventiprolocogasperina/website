@@ -103,7 +103,7 @@ export function BoardClient({ rows }: { rows: BoardRow[] }) {
             {r.kind === 'meeting' && (
               <div className="mt-3">
                 <p className="text-label font-semibold">
-                  Risposte: {r.replies.present} presenti · {r.replies.delegate} deleghe · {r.replies.absent} assenti
+                  Risposte: {r.replies.present} presenti · {r.replies.delegate} deleghe · {r.replies.absent} assenti · voti validi {r.replies.votes}
                 </p>
                 {r.replies.list.length > 0 && (
                   <ul className="mt-2 grid gap-1 text-body">
@@ -111,6 +111,7 @@ export function BoardClient({ rows }: { rows: BoardRow[] }) {
                       <li key={x.name}>
                         {x.name}: <strong>{REPLY[x.reply as keyof typeof REPLY] ?? x.reply}</strong>
                         {x.delegateTo ? ` a ${x.delegateTo}` : ''}
+                        {!x.canVote && <span className="text-warning"> · senza diritto di voto</span>}
                       </li>
                     ))}
                   </ul>

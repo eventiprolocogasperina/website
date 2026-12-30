@@ -14,7 +14,7 @@ import {
   type ReplyInput,
   type VolunteerInput,
 } from '@/server/domain/soci/area';
-import { applyForMembership, requestWithdrawal, sendAccessLink, updateOwnContacts, type ApplyInput, type ContactsInput } from '@/server/domain/soci';
+import { applyForMembership, confirmGuardian, requestWithdrawal, sendAccessLink, updateOwnContacts, type ApplyInput, type ContactsInput } from '@/server/domain/soci';
 import type { z } from 'zod';
 import { runPublic } from './run-public';
 
@@ -22,7 +22,7 @@ import { runPublic } from './run-public';
 export async function applyMembershipAction(input: ApplyInput) {
   return runPublic('soci-domanda', 5, async () => {
     const r = await applyForMembership(input);
-    return { token: r.token, cash: !!r.cash };
+    return { token: r.token, cash: !!r.cash, guardian: !!r.guardian };
   });
 }
 
@@ -73,4 +73,8 @@ export async function saveVolunteerAction(token: string, input: z.input<typeof V
 
 export async function updatePrefsAction(token: string, input: { notifyEmail: boolean; notifyWhatsapp: boolean }) {
   return runPublic('soci-preferenze', 10, () => updatePrefs(token, input));
+}
+
+export async function confirmGuardianAction(guardianToken: string) {
+  return runPublic('soci-genitore', 10, () => confirmGuardian(guardianToken));
 }
