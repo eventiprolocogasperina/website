@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Gauge, Pencil, Plus, Tag, Ticket, Trash2 } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -96,7 +97,7 @@ function useSaver() {
   };
 }
 
-export function CatalogClient({ edition, data, initialTab }: { edition: EditionInfo; data: CatalogData; initialTab: string }) {
+export function CatalogClient({ edition, data, initialTab, usageLinks = false }: { edition: EditionInfo; data: CatalogData; initialTab: string; usageLinks?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [tab, setTab] = useState(initialTab);
@@ -132,7 +133,7 @@ export function CatalogClient({ edition, data, initialTab }: { edition: EditionI
         items={[
           { value: 'prodotti', label: 'Prodotti', count: data.products.length, content: <ProductsTab data={data} readOnly={ro} onEdit={setProduct} /> },
           { value: 'quote', label: 'Quote', count: data.quotas.length, content: <QuotasTab data={data} readOnly={ro} onEdit={setQuota} onAdd={() => setQuota('new')} /> },
-          { value: 'sconti', label: 'Codici sconto', count: data.discounts.length, content: <DiscountsTab data={data} readOnly={ro} onEdit={setDiscount} onAdd={() => setDiscount('new')} /> },
+          { value: 'sconti', label: 'Codici sconto', count: data.discounts.length, content: <DiscountsTab data={data} readOnly={ro} usageLinks={usageLinks} onEdit={setDiscount} onAdd={() => setDiscount('new')} /> },
         ]}
       />
       {product && <ProductSheet edition={edition.slug} item={product === 'new' ? null : product} quotas={data.quotas} onClose={() => setProduct(null)} />}
@@ -510,9 +511,9 @@ function QuotaSheet({ edition, item, data, onClose }: { edition: string; item: Q
 
 const discountValue = (d: Pick<DiscountItem, 'kind' | 'value'>) => (d.kind === 'percent' ? `${d.value}%` : formatMoney(d.value));
 
-function DiscountsTab({ data, readOnly, onEdit, onAdd }: { data: CatalogData; readOnly: boolean; onEdit: (d: DiscountItem) => void; onAdd: () => void }) {
+function DiscountsTab({ data, readOnly, usageLinks, onEdit, onAdd }: { data: CatalogData; readOnly: boolean; usageLinks: boolean; onEdit: (d: DiscountItem) => void; onAdd: () => void }) {
   return (
-    <Card flush description="Codici validi solo per questa edizione. I codici per tutte le edizioni sono in Vendite › Sconti.">
+    <Card flush description="Codici validi solo per questa edizione. Chi li ha usati, quando e in quale ordine: Vendite › Sconti.">
       {data.discounts.length === 0 ? (
         <EmptyState icon={Tag} title="Nessun codice sconto" action={!readOnly ? <Button onClick={onAdd}>Nuovo codice</Button> : undefined} />
       ) : (
@@ -530,10 +531,17 @@ function DiscountsTab({ data, readOnly, onEdit, onAdd }: { data: CatalogData; re
                 </p>
               </div>
               <span className="font-medium tabular-nums">−{discountValue(d)}</span>
-              <span className="w-28 text-right text-label text-muted tabular-nums">
-                {d.usedCount}
-                {d.maxUses ? ` / ${d.maxUses}` : ''} usi
-              </span>
+              {usageLinks ? (
+                <Link href={`/admin/sconti/${d.id}`} className="w-28 text-right text-label text-primary tabular-nums hover:underline">
+                  {d.usedCount}
+                  {d.maxUses ? ` / ${d.maxUses}` : ''} usi
+                </Link>
+              ) : (
+                <span className="w-28 text-right text-label text-muted tabular-nums">
+                  {d.usedCount}
+                  {d.maxUses ? ` / ${d.maxUses}` : ''} usi
+                </span>
+              )}
               {!readOnly && <IconButton icon={Pencil} label={`Modifica ${d.code}`} size="sm" variant="ghost" onClick={() => onEdit(d)} />}
             </li>
           ))}

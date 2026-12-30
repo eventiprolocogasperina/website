@@ -10,6 +10,7 @@ const BOT_COMMANDS = [
   { command: 'ordini', description: 'Ultimi ordini pagati di un’edizione' },
   { command: 'sospesi', description: 'Cose da sistemare: conclusioni, rimborsi, costi' },
   { command: 'notizia', description: 'Pubblica una notizia sul sito' },
+  { command: 'sconto', description: 'Crea un codice sconto a parole, o vedi quanto è usato' },
   { command: 'edizioni', description: 'Elenco delle edizioni' },
   { command: 'stato', description: 'Salute del sito' },
   { command: 'aiuto', description: 'Tutti i comandi' },
