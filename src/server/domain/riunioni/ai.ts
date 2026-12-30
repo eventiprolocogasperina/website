@@ -1,7 +1,8 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { eq } from 'drizzle-orm';
+import { ApiError as GeminiApiError, GoogleGenAI } from '@google/genai';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { formatDateTime } from '@/lib/dates';
 import { BODY_LABELS, convocationDeadline, STATUTE_DIGEST } from '@/lib/riunioni/statuto';
@@ -13,79 +14,105 @@ import { DomainError } from '@/server/domain/errors';
 import { decryptSecret, encryptSecret } from '@/server/domain/refunds/crypto';
 import { log } from '@/server/log';
 import { assertManage, getMeeting, getRiunioniSettings, meetingContext, recentAgendas } from './index';
+import { plainMinutes } from './plain';
 
 /*
- * Claude per le riunioni, con la chiave API personale dell'utente (tabella user_ai_keys, cifrata).
- * Cosa parte verso Anthropic:
+ * Bozze per le riunioni con l'intelligenza artificiale, con la chiave API personale dell'utente
+ * (tabella user_ai_keys, cifrata): Claude (Anthropic) o Gemini (Google), a scelta di chi la usa.
+ * Senza chiave resta la bozza semplice compilata dal sito (./plain.ts).
+ * Cosa parte verso il fornitore:
  * - ordine del giorno: organo, data, cose da discutere scritte da chi usa l'admin, punti calcolati
  *   dallo statuto, titoli delle ultime riunioni, il riassunto dello statuto, numero di domande in
  *   attesa e di soci con diritto di voto. Nessun nome.
  * - verbale: in più il modello di verbale, i presenti (nomi scritti da chi verbalizza) e gli appunti.
- * Le scadenze non le decide mai Claude: vengono da src/lib/riunioni/statuto.ts.
+ * Le scadenze non le decide mai il modello: vengono da src/lib/riunioni/statuto.ts.
  */
 
-export const AI_MODEL = 'claude-opus-5-6';
+export type AiProvider = 'claude' | 'gemini';
+export const PROVIDERS: Record<AiProvider, { label: string; model: string; console: string }> = {
+  claude: { label: 'Claude', model: 'claude-opus-5-6', console: 'platform.claude.com' },
+  gemini: { label: 'Gemini', model: 'gemini-3.8-flash', console: 'aistudio.google.com' },
+};
+const Provider = z.enum(['claude', 'gemini']);
 
-export type AiKeyStatus = { configured: boolean; hint: string | null; lastUsedAt: string | null; encryptionReady: boolean };
+export type AiKeyStatus = { encryptionReady: boolean; keys: Record<AiProvider, { configured: boolean; hint: string | null; lastUsedAt: string | null }> };
 
 const encryptionReady = () => Buffer.from(process.env.REFUND_ENCRYPTION_KEY ?? '', 'base64').length === 32;
 
 export async function getOwnAiKeyStatus(ctx: Ctx): Promise<AiKeyStatus> {
-  if (!ctx.user) return { configured: false, hint: null, lastUsedAt: null, encryptionReady: encryptionReady() };
-  const [row] = await getDb().select({ hint: userAiKeys.keyHint, lastUsedAt: userAiKeys.lastUsedAt }).from(userAiKeys).where(eq(userAiKeys.userId, ctx.user.id));
-  return { configured: !!row, hint: row?.hint ?? null, lastUsedAt: row?.lastUsedAt?.toISOString() ?? null, encryptionReady: encryptionReady() };
+  const empty = { configured: false, hint: null, lastUsedAt: null };
+  const keys: AiKeyStatus['keys'] = { claude: { ...empty }, gemini: { ...empty } };
+  if (ctx.user) {
+    const rows = await getDb().select({ provider: userAiKeys.provider, hint: userAiKeys.keyHint, lastUsedAt: userAiKeys.lastUsedAt }).from(userAiKeys).where(eq(userAiKeys.userId, ctx.user.id));
+    for (const r of rows) if (r.provider in keys) keys[r.provider as AiProvider] = { configured: true, hint: r.hint, lastUsedAt: r.lastUsedAt?.toISOString() ?? null };
+  }
+  return { encryptionReady: encryptionReady(), keys };
 }
 
-/** Salva la chiave dopo averla provata con una chiamata gratuita (elenco dei modelli). */
-export async function setOwnAiKey(ctx: Ctx, rawKey: string): Promise<{ hint: string }> {
-  if (!ctx.user || ctx.legacy) throw new DomainError('FORBIDDEN', { message: 'La chiave si collega a un utente con email.' });
-  const key = z
-    .string()
-    .trim()
-    .regex(/^sk-ant-[A-Za-z0-9_-]{20,}$/, 'Non sembra una chiave API di Claude (inizia con sk-ant-).')
-    .parse(rawKey);
-  if (key.startsWith('sk-ant-admin')) throw new DomainError('VALIDATION', { message: 'Questa è una chiave di amministrazione: crea una chiave API normale.' });
+const KEY_FORMAT: Record<AiProvider, { re: RegExp; message: string }> = {
+  claude: { re: /^sk-ant-[A-Za-z0-9_-]{20,}$/, message: 'Non sembra una chiave API di Claude (inizia con sk-ant-).' },
+  gemini: { re: /^[A-Za-z0-9_-]{30,}$/, message: 'Non sembra una chiave API di Gemini (la copi da Google AI Studio).' },
+};
+
+/** Prova la chiave con una chiamata gratuita (dati del modello). */
+async function checkKey(provider: AiProvider, key: string): Promise<void> {
   try {
-    await new Anthropic({ apiKey: key, maxRetries: 1, timeout: 15_000 }).models.retrieve(AI_MODEL);
+    if (provider === 'claude') await new Anthropic({ apiKey: key, maxRetries: 1, timeout: 15_000 }).models.retrieve(PROVIDERS.claude.model);
+    else await new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 15_000 } }).models.get({ model: PROVIDERS.gemini.model });
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new DomainError('VALIDATION', { message: 'Anthropic non accetta questa chiave. Controlla di averla copiata tutta.' });
-    if (error instanceof Anthropic.APIError) throw new DomainError('VALIDATION', { message: `Anthropic ha risposto con un errore (${error.status ?? 'rete'}). Riprova tra poco.` });
+    const status = error instanceof Anthropic.APIError ? error.status : error instanceof GeminiApiError ? error.status : null;
+    if (status === 400 || status === 401 || status === 403) throw new DomainError('VALIDATION', { message: `${PROVIDERS[provider].label} non accetta questa chiave. Controlla di averla copiata tutta.` });
+    if (status) throw new DomainError('VALIDATION', { message: `${PROVIDERS[provider].label} ha risposto con un errore (${status}). Riprova tra poco.` });
     throw error;
   }
-  const hint = `sk-ant-…${key.slice(-4)}`;
+}
+
+export async function setOwnAiKey(ctx: Ctx, providerIn: AiProvider, rawKey: string): Promise<{ hint: string }> {
+  if (!ctx.user || ctx.legacy) throw new DomainError('FORBIDDEN', { message: 'La chiave si collega a un utente con email.' });
+  const provider = Provider.parse(providerIn);
+  const key = z.string().trim().regex(KEY_FORMAT[provider].re, KEY_FORMAT[provider].message).parse(rawKey);
+  if (key.startsWith('sk-ant-admin')) throw new DomainError('VALIDATION', { message: 'Questa è una chiave di amministrazione: crea una chiave API normale.' });
+  await checkKey(provider, key);
+  const hint = `${provider === 'claude' ? 'sk-ant-' : ''}…${key.slice(-4)}`;
   const db = getDb();
+  const enc = encryptSecret(key);
   await db
     .insert(userAiKeys)
-    .values({ userId: ctx.user.id, keyEncrypted: encryptSecret(key), keyHint: hint })
-    .onConflictDoUpdate({ target: userAiKeys.userId, set: { keyEncrypted: encryptSecret(key), keyHint: hint, updatedAt: new Date() } });
+    .values({ userId: ctx.user.id, provider, keyEncrypted: enc, keyHint: hint })
+    .onConflictDoUpdate({ target: [userAiKeys.userId, userAiKeys.provider], set: { keyEncrypted: enc, keyHint: hint, updatedAt: new Date() } });
   // Mai la chiave nel registro (§18.8): solo l'ultimo pezzo.
-  await audit(db, ctx, 'ai_key.saved', { entityType: 'user', entityId: ctx.user.id, after: { hint } });
+  await audit(db, ctx, 'ai_key.saved', { entityType: 'user', entityId: ctx.user.id, after: { provider, hint } });
   return { hint };
 }
 
-export async function deleteOwnAiKey(ctx: Ctx): Promise<void> {
+export async function deleteOwnAiKey(ctx: Ctx, providerIn: AiProvider): Promise<void> {
   if (!ctx.user) throw new DomainError('FORBIDDEN');
+  const provider = Provider.parse(providerIn);
   const db = getDb();
-  await db.delete(userAiKeys).where(eq(userAiKeys.userId, ctx.user.id));
-  await audit(db, ctx, 'ai_key.deleted', { entityType: 'user', entityId: ctx.user.id });
+  await db.delete(userAiKeys).where(and(eq(userAiKeys.userId, ctx.user.id), eq(userAiKeys.provider, provider)));
+  await audit(db, ctx, 'ai_key.deleted', { entityType: 'user', entityId: ctx.user.id, after: { provider } });
 }
 
-async function clientFor(ctx: Ctx): Promise<Anthropic> {
+async function keyFor(ctx: Ctx, provider: AiProvider): Promise<string> {
   if (!ctx.user) throw new DomainError('FORBIDDEN');
-  const [row] = await getDb().select({ enc: userAiKeys.keyEncrypted }).from(userAiKeys).where(eq(userAiKeys.userId, ctx.user.id));
-  if (!row) throw new DomainError('VALIDATION', { message: 'Prima aggiungi la tua chiave API di Claude dal Profilo.' });
-  await getDb().update(userAiKeys).set({ lastUsedAt: new Date() }).where(eq(userAiKeys.userId, ctx.user.id));
-  return new Anthropic({ apiKey: decryptSecret(row.enc), maxRetries: 1, timeout: 120_000 });
+  const where = and(eq(userAiKeys.userId, ctx.user.id), eq(userAiKeys.provider, provider));
+  const [row] = await getDb().select({ enc: userAiKeys.keyEncrypted }).from(userAiKeys).where(where);
+  if (!row) throw new DomainError('VALIDATION', { message: `Prima aggiungi la tua chiave di ${PROVIDERS[provider].label} dal Profilo.` });
+  await getDb().update(userAiKeys).set({ lastUsedAt: new Date() }).where(where);
+  return decryptSecret(row.enc);
 }
 
-function apiError(error: unknown): never {
+function apiError(provider: AiProvider, error: unknown): never {
   if (error instanceof DomainError) throw error;
-  if (error instanceof Anthropic.AuthenticationError) throw new DomainError('VALIDATION', { message: 'La tua chiave non è più valida: aggiornala dal Profilo.' });
-  if (error instanceof Anthropic.RateLimitError) throw new DomainError('RATE_LIMITED', { message: 'Anthropic chiede di aspettare un momento (limite di richieste). Riprova tra un minuto.' });
-  if (error instanceof Anthropic.BadRequestError && /credit|balance/i.test(error.message)) throw new DomainError('VALIDATION', { message: 'Il credito del tuo account Anthropic è finito: ricaricalo dalla Console.' });
-  if (error instanceof Anthropic.APIError) {
-    log.error('Claude non ha risposto per le riunioni', { status: error.status });
-    throw new DomainError('INTERNAL', { message: 'Claude non ha risposto. Riprova tra poco.' });
+  const name = PROVIDERS[provider].label;
+  const status = error instanceof Anthropic.APIError ? error.status : error instanceof GeminiApiError ? error.status : null;
+  const message = error instanceof Error ? error.message : '';
+  if (status === 401 || status === 403) throw new DomainError('VALIDATION', { message: `La tua chiave di ${name} non è più valida: aggiornala dal Profilo.` });
+  if (status === 429) throw new DomainError('RATE_LIMITED', { message: `${name} chiede di aspettare (limite di richieste, o quota gratuita finita). Riprova tra un minuto.` });
+  if (status === 400 && /credit|balance|billing/i.test(message)) throw new DomainError('VALIDATION', { message: `Il credito del tuo account ${name} è finito.` });
+  if (status) {
+    log.error('Bozza AI per le riunioni non riuscita', { provider, status });
+    throw new DomainError('INTERNAL', { message: `${name} non ha risposto. Riprova tra poco o usa la bozza semplice.` });
   }
   throw error;
 }
@@ -100,9 +127,10 @@ const SuggestionSchema = z.object({
 });
 export type AgendaSuggestion = { items: Array<AgendaItem & { why: string }>; remarks: string };
 
-/** Ordine del giorno suggerito da Claude, a partire dai punti calcolati dallo statuto. */
-export async function suggestAgenda(ctx: Ctx, id: string): Promise<AgendaSuggestion> {
+/** Ordine del giorno suggerito dal modello scelto, a partire dai punti calcolati dallo statuto. */
+export async function suggestAgenda(ctx: Ctx, id: string, providerIn: AiProvider = 'claude'): Promise<AgendaSuggestion> {
   assertManage(ctx);
+  const provider = Provider.parse(providerIn);
   const m = await getMeeting(ctx, id);
   const c = await meetingContext(ctx, m);
   const history = await recentAgendas(m.body, m.startsAt);
@@ -119,36 +147,101 @@ export async function suggestAgenda(ctx: Ctx, id: string): Promise<AgendaSuggest
   ]
     .filter(Boolean)
     .join('\n\n');
-  const client = await clientFor(ctx);
+  const key = await keyFor(ctx, provider);
   try {
-    const res = await client.beta.messages.parse({
-      model: AI_MODEL,
-      max_tokens: 8000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'low', format: betaZodOutputFormat(SuggestionSchema) },
-      system: SYSTEM,
-      messages: [{ role: 'user', content: prompt }],
-    });
-    if (res.stop_reason !== 'end_turn' || !res.parsed_output) throw new DomainError('INTERNAL', { message: 'Claude non ha dato una proposta utilizzabile. Riprova.' });
-    await audit(getDb(), ctx, 'meetings.ai_agenda', { entityType: 'meeting', entityId: m.id, after: { model: res.model, input: res.usage.input_tokens, output: res.usage.output_tokens } });
+    const out = provider === 'claude' ? await claudeJson(key, prompt) : await geminiJson(key, prompt);
+    await audit(getDb(), ctx, 'meetings.ai_agenda', { entityType: 'meeting', entityId: m.id, after: { provider, model: out.model, input: out.input, output: out.output } });
     return {
-      items: res.parsed_output.items.map((i) => ({ title: i.title, why: i.why, article: i.article || null, source: 'claude' as const })),
-      remarks: res.parsed_output.remarks,
+      items: out.data.items.map((i) => ({ title: i.title, why: i.why, article: i.article || null, source: provider })),
+      remarks: out.data.remarks,
     };
   } catch (error) {
-    apiError(error);
+    apiError(provider, error);
   }
 }
 
-/** Bozza del verbale secondo il modello salvato: la rilegge e la corregge chi verbalizza. */
-export async function draftMinutes(ctx: Ctx, id: string): Promise<{ minutes: string }> {
+type Usage = { model: string; input: number | null; output: number | null };
+
+async function claudeJson(key: string, prompt: string): Promise<Usage & { data: z.infer<typeof SuggestionSchema> }> {
+  const res = await new Anthropic({ apiKey: key, maxRetries: 1, timeout: 120_000 }).beta.messages.parse({
+    model: PROVIDERS.claude.model,
+    max_tokens: 8000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'low', format: betaZodOutputFormat(SuggestionSchema) },
+    system: SYSTEM,
+    messages: [{ role: 'user', content: prompt }],
+  });
+  if (res.stop_reason !== 'end_turn' || !res.parsed_output) throw new DomainError('INTERNAL', { message: 'Claude non ha dato una proposta utilizzabile. Riprova.' });
+  return { data: res.parsed_output, model: res.model, input: res.usage.input_tokens, output: res.usage.output_tokens };
+}
+
+async function geminiJson(key: string, prompt: string): Promise<Usage & { data: z.infer<typeof SuggestionSchema> }> {
+  const res = await new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 120_000 } }).models.generateContent({
+    model: PROVIDERS.gemini.model,
+    contents: prompt,
+    config: { systemInstruction: SYSTEM, responseMimeType: 'application/json', responseJsonSchema: z.toJSONSchema(SuggestionSchema) },
+  });
+  const parsed = SuggestionSchema.safeParse(safeJson(res.text));
+  if (!parsed.success) throw new DomainError('INTERNAL', { message: 'Gemini non ha dato una proposta utilizzabile. Riprova.' });
+  return { data: parsed.data, model: PROVIDERS.gemini.model, input: res.usageMetadata?.promptTokenCount ?? null, output: res.usageMetadata?.candidatesTokenCount ?? null };
+}
+
+function safeJson(text: string | undefined): unknown {
+  try {
+    return JSON.parse(text ?? '');
+  } catch {
+    return null;
+  }
+}
+
+async function claudeText(key: string, prompt: string): Promise<Usage & { text: string; truncated: boolean }> {
+  const res = await new Anthropic({ apiKey: key, maxRetries: 1, timeout: 120_000 }).beta.messages
+    .stream({
+      model: PROVIDERS.claude.model,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium' },
+      system: SYSTEM,
+      messages: [{ role: 'user', content: prompt }],
+    })
+    .finalMessage();
+  if (res.stop_reason === 'refusal') throw new DomainError('INTERNAL', { message: 'Claude non ha scritto il verbale. Riprova o usa la bozza semplice.' });
+  const text = res.content
+    .filter((b) => b.type === 'text')
+    .map((b) => (b as { text: string }).text)
+    .join('');
+  return { text, truncated: res.stop_reason === 'max_tokens', model: res.model, input: res.usage.input_tokens, output: res.usage.output_tokens };
+}
+
+async function geminiText(key: string, prompt: string): Promise<Usage & { text: string; truncated: boolean }> {
+  const res = await new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 120_000 } }).models.generateContent({
+    model: PROVIDERS.gemini.model,
+    contents: prompt,
+    config: { systemInstruction: SYSTEM, maxOutputTokens: 16000 },
+  });
+  return { text: res.text ?? '', truncated: res.candidates?.[0]?.finishReason === 'MAX_TOKENS', model: PROVIDERS.gemini.model, input: res.usageMetadata?.promptTokenCount ?? null, output: res.usageMetadata?.candidatesTokenCount ?? null };
+}
+
+/**
+ * Bozza del verbale secondo il modello salvato: la rilegge e la corregge chi verbalizza. Con
+ * `plain` niente intelligenza artificiale: il sito compila la bozza semplice da solo.
+ */
+export async function draftMinutes(ctx: Ctx, id: string, mode: AiProvider | 'plain' = 'claude'): Promise<{ minutes: string }> {
   assertManage(ctx);
   const m = await getMeeting(ctx, id);
   if (m.minutesApprovedAt) throw new DomainError('CONFLICT', { message: 'Il verbale è già approvato.' });
-  if (!m.notes?.trim() && !m.attendees?.trim()) throw new DomainError('VALIDATION', { message: 'Scrivi prima presenti e appunti della riunione: Claude parte da quelli.' });
-  const settings = await getRiunioniSettings(ctx);
   const c = await meetingContext(ctx, m);
+  if (mode === 'plain') {
+    const text = plainMinutes(m, c);
+    await getDb().update(meetings).set({ minutes: text, updatedAt: new Date() }).where(eq(meetings.id, m.id));
+    await audit(getDb(), ctx, 'meetings.plain_minutes', { entityType: 'meeting', entityId: m.id });
+    return { minutes: text };
+  }
+  const provider = Provider.parse(mode);
+  if (!m.notes?.trim() && !m.attendees?.trim()) throw new DomainError('VALIDATION', { message: 'Scrivi prima presenti e appunti della riunione: la bozza parte da quelli.' });
+  const settings = await getRiunioniSettings(ctx);
   const prompt = [
     `Scrivi il verbale di questa riunione seguendo il MODELLO qui sotto, parola per parola dove il modello è fisso.`,
     `Organo: ${BODY_LABELS[m.body]}. Data e ora: ${formatDateTime(m.startsAt)}${m.secondCallAt ? ` (seconda convocazione: ${formatDateTime(m.secondCallAt)})` : ''}. Luogo: ${m.location || '[luogo]'}. ${m.convenedAt ? `Avviso inviato il ${formatDateTime(m.convenedAt)}.` : 'Data dell’avviso: [da indicare].'}`,
@@ -159,30 +252,15 @@ export async function draftMinutes(ctx: Ctx, id: string): Promise<{ minutes: str
     `MODELLO:\n${settings.template}`,
     'Regole: usa solo i fatti degli appunti; se un voto, un numero o un nome non c’è, lascia il segnaposto tra parentesi quadre. Tratta i punti nell’ordine dell’ordine del giorno; per le "varie ed eventuali" niente delibere. Se gli appunti fanno pensare a una delibera su un punto non scritto nell’ordine del giorno, non verbalizzarla come delibera e segnalalo in fondo, dopo una riga "NOTE PER LA SEGRETERIA:". Restituisci solo il testo del verbale (ed eventuali note), senza commenti né markdown.',
   ].join('\n\n');
-  const client = await clientFor(ctx);
+  const key = await keyFor(ctx, provider);
   try {
-    const res = await client.beta.messages
-      .stream({
-        model: AI_MODEL,
-        max_tokens: 16000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        output_config: { effort: 'medium' },
-        system: SYSTEM,
-        messages: [{ role: 'user', content: prompt }],
-      })
-      .finalMessage();
-    if (res.stop_reason === 'refusal') throw new DomainError('INTERNAL', { message: 'Claude non ha scritto il verbale. Riprova o scrivilo a mano.' });
-    const text = res.content
-      .filter((b) => b.type === 'text')
-      .map((b) => (b as { text: string }).text)
-      .join('')
-      .trim();
-    if (!text) throw new DomainError('INTERNAL', { message: 'Claude non ha restituito testo. Riprova.' });
+    const out = provider === 'claude' ? await claudeText(key, prompt) : await geminiText(key, prompt);
+    const text = out.text.trim();
+    if (!text) throw new DomainError('INTERNAL', { message: `${PROVIDERS[provider].label} non ha restituito testo. Riprova o usa la bozza semplice.` });
     await getDb().update(meetings).set({ minutes: text, updatedAt: new Date() }).where(eq(meetings.id, m.id));
-    await audit(getDb(), ctx, 'meetings.ai_minutes', { entityType: 'meeting', entityId: m.id, after: { model: res.model, input: res.usage.input_tokens, output: res.usage.output_tokens, truncated: res.stop_reason === 'max_tokens' } });
+    await audit(getDb(), ctx, 'meetings.ai_minutes', { entityType: 'meeting', entityId: m.id, after: { provider, model: out.model, input: out.input, output: out.output, truncated: out.truncated } });
     return { minutes: text };
   } catch (error) {
-    apiError(error);
+    apiError(provider, error);
   }
 }

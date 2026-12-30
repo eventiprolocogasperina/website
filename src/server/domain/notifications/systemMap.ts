@@ -43,7 +43,7 @@ const ERROR_RULES: Array<[RegExp, NodeId]> = [
   [/email|resend/i, 'email'],
   [/quota soci/i, 'pagamenti'],
   [/wallet|bacheca soci/i, 'sito'],
-  [/riunioni|claude/i, 'altro'],
+  [/riunioni|claude|gemini/i, 'altro'],
   [/nexi|pagamento/i, 'pagamenti'],
   [/scanner/i, 'ingresso'],
   [/cassa/i, 'cassa'],

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { users } from './auth';
 import { memberBoard } from './soci';
 
@@ -12,7 +12,7 @@ import { memberBoard } from './soci';
 export const meetingBody = pgEnum('meeting_body', ['assembly', 'board']);
 export const meetingStatus = pgEnum('meeting_status', ['proposed', 'convened', 'held', 'cancelled']);
 
-export type AgendaItem = { title: string; note?: string | null; article?: string | null; source?: 'manual' | 'rule' | 'claude' };
+export type AgendaItem = { title: string; note?: string | null; article?: string | null; source?: 'manual' | 'rule' | 'claude' | 'gemini' };
 
 export const meetings = pgTable(
   'meetings',
@@ -49,16 +49,22 @@ export const meetings = pgTable(
 );
 
 /**
- * Chiave API di Claude personale di un utente dell'admin: cifrata (AES-256-GCM) e mai rimandata al
- * browser; si vede solo l'ultimo pezzo. La usa solo il suo proprietario.
+ * Chiavi API personali di un utente dell'admin, una per fornitore (Claude di Anthropic, Gemini di
+ * Google): cifrate (AES-256-GCM) e mai rimandate al browser; si vede solo l'ultimo pezzo. Le usa
+ * solo il loro proprietario.
  */
-export const userAiKeys = pgTable('user_ai_keys', {
-  userId: uuid('user_id')
-    .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  keyEncrypted: text('key_encrypted').notNull(),
-  keyHint: text('key_hint').notNull(),
-  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const userAiKeys = pgTable(
+  'user_ai_keys',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    keyEncrypted: text('key_encrypted').notNull(),
+    keyHint: text('key_hint').notNull(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.provider] }), check('user_ai_keys_provider', sql`${t.provider} IN ('claude', 'gemini')`)],
+);

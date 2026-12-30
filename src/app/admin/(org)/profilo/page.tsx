@@ -40,11 +40,11 @@ export default async function ProfilePage() {
       </Card>
       <Card
         id="claude"
-        title="Claude per verbali e ordini del giorno"
-        description="La tua chiave API personale di Claude (Anthropic). La usi solo tu, in Riunioni, per la bozza del verbale e l’ordine del giorno suggerito; i costi vanno sul tuo account Anthropic. Si crea su platform.claude.com, in API keys. La salviamo cifrata e non la mostriamo più."
+        title="Intelligenza artificiale per verbali e ordini del giorno"
+        description="Le tue chiavi API personali, di Claude, di Gemini o di entrambi. Le usi solo tu, in Riunioni, per la bozza del verbale e l’ordine del giorno suggerito; i costi vanno sul tuo account del fornitore. Le salviamo cifrate e non le mostriamo più."
         className="mt-4"
       >
-        <AiKeyForm {...ai} />
+        <AiKeyForm status={ai} />
       </Card>
     </AdminPage>
   );

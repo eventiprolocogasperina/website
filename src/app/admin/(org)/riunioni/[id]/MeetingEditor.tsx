@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowUp, Copy, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, FileText, Plus, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -9,7 +9,7 @@ import { formatDate, formatDateTime } from '@/lib/dates';
 import { BODY_LABELS, deadlineState, type Deadline } from '@/lib/riunioni/statuto';
 import type { AgendaItem } from '@/server/db/schema/riunioni';
 import type { MeetingContext } from '@/server/domain/riunioni';
-import type { AgendaSuggestion, AiKeyStatus } from '@/server/domain/riunioni/ai';
+import type { AgendaSuggestion, AiKeyStatus, AiProvider } from '@/server/domain/riunioni/ai';
 import { deleteMeetingAction, draftMinutesAction, markConvenedAction, publishConvocationAction, publishMinutesAction, saveMeetingAction, setMinutesApprovedAction, suggestAgendaAction } from '../actions';
 
 export type EditorMeeting = {
@@ -60,7 +60,7 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
   const router = useRouter();
   const [m, setM] = useState({ ...meeting, startsAt: toLocal(meeting.startsAt), secondCallAt: toLocal(meeting.secondCallAt || null) });
   const [busy, setBusy] = useState<string | null>(null);
-  const [suggestion, setSuggestion] = useState<AgendaSuggestion | null>(null);
+  const [suggestion, setSuggestion] = useState<(AgendaSuggestion & { from: AiProvider }) | null>(null);
   const [sentAt, setSentAt] = useState(toLocal(meeting.convenedAt) || toLocal(new Date().toISOString()));
   const set = <K extends keyof typeof m>(k: K, v: (typeof m)[K]) => setM((x) => ({ ...x, [k]: v }));
   const saved = !!meeting.id;
@@ -107,17 +107,17 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
     router.refresh();
   }
 
-  async function suggest() {
+  async function suggest(p: AiProvider) {
     const id = await save(true);
     if (!id) return;
-    await run('suggest', () => suggestAgendaAction(id), (d) => setSuggestion(d ?? null));
+    await run(`suggest-${p}`, () => suggestAgendaAction(id, p), (d) => setSuggestion(d ? { ...d, from: p } : null));
   }
 
-  async function draft() {
-    if (m.minutes && !window.confirm('La bozza di Claude sostituisce il testo del verbale che c’è adesso. Continuare?')) return;
+  async function draft(mode: AiProvider | 'plain') {
+    if (m.minutes && !window.confirm('La nuova bozza sostituisce il testo del verbale che c’è adesso. Continuare?')) return;
     const id = await save(true);
     if (!id) return;
-    await run('draft', () => draftMinutesAction(id), (d) => {
+    await run(`draft-${mode}`, () => draftMinutesAction(id, mode), (d) => {
       if (d?.minutes) set('minutes', d.minutes);
       toast.success('Bozza pronta: rileggila e correggila prima di approvarla.');
     });
@@ -144,16 +144,17 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
   };
 
   const state = deadline ? deadlineState(deadline, new Date(), meeting.convenedAt ? new Date(meeting.convenedAt) : null) : null;
-  const aiReady = ai.configured;
+  const providers = (['claude', 'gemini'] as const).filter((p) => ai.keys[p].configured);
+  const NAME = { claude: 'Claude', gemini: 'Gemini' } as const;
   const aiNote = (
     <p className="text-caption text-fg-muted">
-      {aiReady ? `Usa la tua chiave (${ai.hint}), a tuo carico su Anthropic. ` : 'Serve la tua chiave API di Claude: aggiungila dal '}
-      {!aiReady && (
+      {providers.length ? `Con le tue chiavi (${providers.map((p) => `${NAME[p]} ${ai.keys[p].hint}`).join(', ')}), a tuo carico sul fornitore. ` : 'Per Claude o Gemini aggiungi una chiave dal '}
+      {!providers.length && (
         <Link href="/admin/profilo#claude" className="text-primary">
           Profilo
         </Link>
       )}
-      {!aiReady && '. '}
+      {!providers.length && '.'}
     </p>
   );
 
@@ -291,9 +292,28 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
                 Aggiungi i punti dello statuto
               </Button>
             )}
-            <Button size="sm" icon={Sparkles} disabled={!aiReady} loading={busy === 'suggest'} onClick={suggest}>
-              Suggerisci con Claude
-            </Button>
+            {m.topics.trim() && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  addItems(
+                    m.topics
+                      .split(/\r?\n/)
+                      .map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim())
+                      .filter((l) => l.length > 2)
+                      .map((title) => ({ title: title.charAt(0).toUpperCase() + title.slice(1), source: 'manual' as const })),
+                  )
+                }
+              >
+                Punti dalle cose da discutere
+              </Button>
+            )}
+            {providers.map((p) => (
+              <Button key={p} size="sm" icon={Sparkles} loading={busy === `suggest-${p}`} onClick={() => suggest(p)}>
+                Suggerisci con {NAME[p]}
+              </Button>
+            ))}
           </div>
         }
       >
@@ -319,7 +339,7 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
                   <Input value={a.title} aria-label={`Punto ${i + 1}`} onChange={(e) => set('agenda', m.agenda.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
                   {(a.article || a.note) && (
                     <p className="mt-0.5 text-caption text-fg-muted">
-                      {a.source === 'claude' ? 'Da Claude' : a.source === 'rule' ? 'Dallo statuto' : ''}
+                      {a.source === 'claude' ? 'Da Claude' : a.source === 'gemini' ? 'Da Gemini' : a.source === 'rule' ? 'Dallo statuto' : ''}
                       {a.article ? ` · ${a.article}` : ''}
                       {a.note ? ` · ${a.note}` : ''}
                     </p>
@@ -341,11 +361,11 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
           </Button>
         </div>
         {aiNote}
-        {!saved && aiReady && <p className="text-caption text-fg-muted">Il suggerimento salva prima la proposta.</p>}
+        {!saved && providers.length > 0 && <p className="text-caption text-fg-muted">Il suggerimento salva prima la proposta.</p>}
 
         {suggestion && (
           <div className="mt-4 rounded-md border border-border bg-surface-sunken p-3">
-            <p className="text-label font-semibold">Proposta di Claude</p>
+            <p className="text-label font-semibold">Proposta di {NAME[suggestion.from]}</p>
             <ol className="mt-2 flex flex-col gap-2">
               {suggestion.items.map((s, i) => (
                 <li key={i} className="flex items-start justify-between gap-2">
@@ -358,7 +378,7 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
                       {s.article ? ` · ${s.article}` : ''}
                     </span>
                   </span>
-                  <Button size="sm" variant="ghost" onClick={() => addItems([{ title: s.title, article: s.article, note: s.why, source: 'claude' }])}>
+                  <Button size="sm" variant="ghost" onClick={() => addItems([{ title: s.title, article: s.article, note: s.why, source: suggestion.from }])}>
                     Aggiungi
                   </Button>
                 </li>
@@ -366,14 +386,14 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
             </ol>
             {suggestion.remarks && <p className="mt-2 text-label">{suggestion.remarks}</p>}
             <div className="mt-3 flex gap-2">
-              <Button size="sm" onClick={() => (set('agenda', suggestion.items.map((s) => ({ title: s.title, article: s.article, note: s.why, source: 'claude' as const }))), setSuggestion(null))}>
+              <Button size="sm" onClick={() => (set('agenda', suggestion.items.map((s) => ({ title: s.title, article: s.article, note: s.why, source: suggestion.from }))), setSuggestion(null))}>
                 Usa tutta la proposta
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setSuggestion(null)}>
                 Chiudi
               </Button>
             </div>
-            <p className="mt-2 text-caption text-fg-muted">Ricordati di salvare. I termini di invio non li decide Claude: sono quelli calcolati sopra.</p>
+            <p className="mt-2 text-caption text-fg-muted">Ricordati di salvare. I termini di invio non li decide il modello: sono quelli calcolati sopra.</p>
           </div>
         )}
       </Card>
@@ -385,15 +405,20 @@ export function MeetingEditor({ meeting, context, deadline, convocation, ai }: {
           actions={meeting.minutesApproved ? <Badge tone="success">Approvato</Badge> : meeting.minutes ? <Badge tone="warning">Bozza</Badge> : undefined}
         >
           <div className="grid gap-3">
-            <Field label="Presenti, assenti e deleghe" help="Scrivi i nomi come vanno nel verbale. Se usi Claude, questi nomi gli vengono inviati.">
+            <Field label="Presenti, assenti e deleghe" help="Scrivi i nomi come vanno nel verbale. Con Claude o Gemini questi nomi vengono inviati al fornitore; con la bozza semplice no.">
               <Textarea rows={4} value={m.attendees} disabled={meeting.minutesApproved} onChange={(e) => set('attendees', e.target.value)} />
             </Field>
-            <Field label="Appunti della riunione" help="Interventi, proposte, voti (favorevoli, contrari, astenuti) per ogni punto.">
+            <Field label="Appunti della riunione" help="Interventi, proposte, voti per ogni punto. Inizia le righe con il numero del punto (“1.”, “2.”) e la bozza semplice le mette al posto giusto.">
               <Textarea rows={8} value={m.notes} disabled={meeting.minutesApproved} onChange={(e) => set('notes', e.target.value)} />
             </Field>
             <div className="flex flex-wrap items-center gap-2">
-              <Button icon={Sparkles} disabled={!aiReady || meeting.minutesApproved} loading={busy === 'draft'} onClick={draft}>
-                Scrivi la bozza con Claude
+              {providers.map((p) => (
+                <Button key={p} icon={Sparkles} disabled={meeting.minutesApproved} loading={busy === `draft-${p}`} onClick={() => draft(p)}>
+                  Bozza con {NAME[p]}
+                </Button>
+              ))}
+              <Button variant="secondary" icon={FileText} disabled={meeting.minutesApproved} loading={busy === 'draft-plain'} onClick={() => draft('plain')}>
+                Bozza semplice (senza AI)
               </Button>
               <Link href="/admin/riunioni/impostazioni" className="text-label text-primary">
                 Modello di verbale

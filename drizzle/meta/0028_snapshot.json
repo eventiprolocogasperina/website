@@ -1,5 +1,5 @@
 {
-  "id": "02d4b9f1-b353-4d4b-b6f2-3f02025f4e9c",
+  "id": "805fe35e-cfeb-40d4-9c6d-ecbee1b95ef6",
   "prevId": "a5cf98f9-3396-4ec7-9ef1-f1d30fbbecca",
   "version": "7",
   "dialect": "postgresql",
@@ -9144,7 +9144,13 @@
         "user_id": {
           "name": "user_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "key_encrypted": {
@@ -9196,10 +9202,23 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "user_ai_keys_user_id_provider_pk": {
+          "name": "user_ai_keys_user_id_provider_pk",
+          "columns": [
+            "user_id",
+            "provider"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "user_ai_keys_provider": {
+          "name": "user_ai_keys_provider",
+          "value": "\"user_ai_keys\".\"provider\" IN ('claude', 'gemini')"
+        }
+      },
       "isRLSEnabled": false
     }
   },

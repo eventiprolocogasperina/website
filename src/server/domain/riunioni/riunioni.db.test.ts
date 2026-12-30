@@ -75,7 +75,16 @@ describe.skipIf(!enabled)('riunioni', () => {
   });
 
   it('chiave di Claude: serve un utente con email, mai senza', async () => {
-    expect((await ai.getOwnAiKeyStatus(owner)).configured).toBe(false);
-    expect(await errorCode(ai.setOwnAiKey(owner, 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz'))).toBe('FORBIDDEN');
+    const st = await ai.getOwnAiKeyStatus(owner);
+    expect(st.keys.claude.configured || st.keys.gemini.configured).toBe(false);
+    expect(await errorCode(ai.setOwnAiKey(owner, 'claude', 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz'))).toBe('FORBIDDEN');
+    expect(await errorCode(ai.setOwnAiKey(owner, 'gemini', 'AIzaSyabcdefghijklmnopqrstuvwxyz0123456'))).toBe('FORBIDDEN');
+  });
+
+  it('bozza semplice senza chiavi: compila e salva il verbale', async () => {
+    const { id } = await r.saveMeeting(owner, { body: 'board', title: 'Consiglio di marzo', startsAt: '2027-03-10T19:00:00Z', location: 'Sede', agenda: [{ title: 'Programma estivo' }, { title: 'Varie ed eventuali' }], attendees: 'Presenti 6 consiglieri su 8.', notes: '1. Si approva il programma.' });
+    const { minutes } = await ai.draftMinutes(owner, id, 'plain');
+    expect(minutes).toContain('Si approva il programma.');
+    expect((await r.getMeeting(owner, id)).minutes).toBe(minutes);
   });
 });

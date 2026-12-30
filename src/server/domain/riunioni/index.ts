@@ -201,7 +201,7 @@ export async function meetingContext(ctx: Ctx, m: MeetingRow): Promise<MeetingCo
 }
 
 const AgendaSchema = z
-  .array(z.object({ title: z.string().trim().min(2).max(300), note: z.string().trim().max(1000).nullish(), article: z.string().trim().max(60).nullish(), source: z.enum(['manual', 'rule', 'claude']).nullish() }))
+  .array(z.object({ title: z.string().trim().min(2).max(300), note: z.string().trim().max(1000).nullish(), article: z.string().trim().max(60).nullish(), source: z.enum(['manual', 'rule', 'claude', 'gemini']).nullish() }))
   .max(40);
 
 export const MeetingInput = z

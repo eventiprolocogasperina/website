@@ -6,7 +6,7 @@ import { isDomainError } from '@/server/domain/errors';
 import { setOwnPin } from '@/server/domain/users';
 import { log } from '@/server/log';
 import { runAction } from '@/server/admin/run-action';
-import { deleteOwnAiKey, setOwnAiKey } from '@/server/domain/riunioni/ai';
+import { deleteOwnAiKey, setOwnAiKey, type AiProvider } from '@/server/domain/riunioni/ai';
 
 export async function setOwnPinAction(pin: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const ctx = await getAdminCtx();
@@ -22,9 +22,9 @@ export async function setOwnPinAction(pin: string): Promise<{ ok: true } | { ok:
   }
 }
 
-export async function setOwnAiKeyAction(key: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  return runAction(['/admin/profilo', '/admin/riunioni'], (ctx) => setOwnAiKey(ctx, key).then(() => undefined));
+export async function setOwnAiKeyAction(provider: AiProvider, key: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  return runAction(['/admin/profilo', '/admin/riunioni'], (ctx) => setOwnAiKey(ctx, provider, key).then(() => undefined));
 }
-export async function deleteOwnAiKeyAction(): Promise<{ ok: true } | { ok: false; error: string }> {
-  return runAction(['/admin/profilo', '/admin/riunioni'], (ctx) => deleteOwnAiKey(ctx));
+export async function deleteOwnAiKeyAction(provider: AiProvider): Promise<{ ok: true } | { ok: false; error: string }> {
+  return runAction(['/admin/profilo', '/admin/riunioni'], (ctx) => deleteOwnAiKey(ctx, provider));
 }

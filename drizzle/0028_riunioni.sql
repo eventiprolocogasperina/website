@@ -25,12 +25,15 @@ CREATE TABLE "meetings" (
 );
 --> statement-breakpoint
 CREATE TABLE "user_ai_keys" (
-	"user_id" uuid PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"provider" text NOT NULL,
 	"key_encrypted" text NOT NULL,
 	"key_hint" text NOT NULL,
 	"last_used_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "user_ai_keys_user_id_provider_pk" PRIMARY KEY("user_id","provider"),
+	CONSTRAINT "user_ai_keys_provider" CHECK ("user_ai_keys"."provider" IN ('claude', 'gemini'))
 );
 --> statement-breakpoint
 ALTER TABLE "meetings" ADD CONSTRAINT "meetings_convocation_post_id_member_board_id_fk" FOREIGN KEY ("convocation_post_id") REFERENCES "public"."member_board"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
