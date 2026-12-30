@@ -42,3 +42,16 @@ describe('comando /app', () => {
     expect(await handleAppCommand({ message: { message_id: 1, chat: { id: 5 }, text: '/oggi' } }, a)).toBe(false);
   });
 });
+
+describe('Mini App: In vendita', async () => {
+  const { lastDays, weekOf } = await import('./sales');
+  it('14 giorni fino a oggi (Roma), dal più vecchio', () => {
+    const days = lastDays(new Date('2027-01-06T23:30:00Z'));
+    expect(days).toHaveLength(14);
+    expect(days[13]).toBe('2027-01-07');
+    expect(days[0]).toBe('2026-12-25');
+  });
+  it('confronta gli ultimi 7 giorni con i 7 prima', () => {
+    expect(weekOf([1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2])).toEqual({ tickets: 14, previous: 7 });
+  });
+});

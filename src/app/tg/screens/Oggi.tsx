@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/money';
 import type { TgEvent, TgToday } from '@/lib/telegram-app/types';
 import { api } from '../telegram';
 import { fmtDay, fmtTime, Icon, Occupancy, SectionTitle, useConfirmedAction } from '../ui';
+import { Vendite } from './Vendite';
 
 const STATUS: Record<string, string> = { published: 'Pubblicata', on_sale: 'In vendita', sold_out: 'Esaurita', live: 'In corso', suspended: 'Sospesa' };
 
@@ -30,6 +31,8 @@ export function Oggi({ initial }: { initial: TgToday }) {
     }
   }, []);
   const eventDay = !!data.event?.eventDay;
+  // Le edizioni in vendita hanno già la loro scheda.
+  const others = data.otherEvents.filter((e) => !data.sales?.some((s) => s.slug === e.slug));
   useEffect(() => {
     if (!eventDay) return;
     const id = setInterval(refresh, 60_000);
@@ -50,11 +53,13 @@ export function Oggi({ initial }: { initial: TgToday }) {
 
       {data.event ? <EventView e={data.event} onChange={refresh} /> : <p className="tg-hint" style={{ margin: '0 4px' }}>Nessuna edizione attiva in questo momento.</p>}
 
-      {data.otherEvents.length > 0 && (
+      <Vendite sales={data.sales ?? []} />
+
+      {others.length > 0 && (
         <>
           <SectionTitle>Altre edizioni attive</SectionTitle>
           <div className="tg-card">
-            {data.otherEvents.map((e) => (
+            {others.map((e) => (
               <div key={e.slug} className="tg-row">
                 <div className="tg-grow">
                   <div className="tg-title">{e.title}</div>
