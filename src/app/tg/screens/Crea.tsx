@@ -27,7 +27,7 @@ export function Crea({ perms }: { perms: TgPerms }) {
     load();
   };
   const tiles: Array<{ id: Form; show: boolean; title: string; sub: string; color: string; icon: React.ReactNode }> = [
-    { id: 'ordine', show: opts.orderEditions.length > 0, title: 'Nuovo ordine', sub: 'Link di pagamento o pagato', color: '#0f766e', icon: <ShoppingCart size={18} /> },
+    { id: 'ordine', show: opts.canCreateOrders || opts.orderEditions.length > 0, title: 'Nuovo ordine', sub: opts.orderEditions.length ? 'Link di pagamento o pagato' : 'Nessuna edizione in vendita', color: '#0f766e', icon: <ShoppingCart size={18} /> },
     { id: 'sconto', show: perms.catalog && opts.discountEditions.length > 0, title: 'Codice sconto', sub: 'Scritto a parole', color: '#7c3aed', icon: <TicketPercent size={18} /> },
     { id: 'notizia', show: perms.content, title: 'Notizia', sub: 'Con foto, sul sito', color: '#1b4baa', icon: <Newspaper size={18} /> },
     { id: 'spesa', show: perms.costs && (opts.costsGeneral || opts.costEditions.length > 0), title: 'Spesa', sub: 'Con la foto dello scontrino', color: '#1f9d55', icon: <Receipt size={18} /> },
@@ -47,7 +47,17 @@ export function Crea({ perms }: { perms: TgPerms }) {
         <div className="tg-top" style={{ padding: '0 4px 8px' }}>
           <h1>{t.title}</h1>
         </div>
-        {form === 'ordine' && <Ordine editions={opts.orderEditions} done={close} />}
+        {form === 'ordine' &&
+          (opts.orderEditions.length ? (
+            <Ordine editions={opts.orderEditions} done={close} />
+          ) : (
+            <div className="tg-card tg-pad">
+              <p style={{ margin: 0, color: 'var(--text)', fontWeight: 600 }}>Nessuna edizione accetta ordini in questo momento.</p>
+              <p className="tg-hint" style={{ margin: '8px 0 0' }}>
+                Un ordine si crea su un’edizione pubblicata, in vendita, esaurita o in corso, dove il tuo utente dell’admin può modificare gli ordini. Cambia lo stato dall’admin, nella pagina dell’edizione, poi riapri Crea.
+              </p>
+            </div>
+          ))}
         {form === 'sconto' && <Sconto opts={opts} done={close} />}
         {form === 'notizia' && <Notizia done={close} />}
         {form === 'spesa' && <Spesa opts={opts} done={close} />}

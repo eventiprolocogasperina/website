@@ -13,7 +13,7 @@ export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_BASE_URL || 'https://prolocogasperina.it').replace(/\/$/, '');
 }
 
-export type Email = { to: string; subject: string; html: string; text: string; from?: string; attachments?: Array<{ filename: string; content: Buffer }> };
+export type Email = { to: string; subject: string; html: string; text: string; from?: string; attachments?: Array<{ filename: string; content: Buffer; contentType?: string; contentId?: string }> };
 
 export type Delivery = { status: 'sent' | 'outbox' | 'failed'; providerId?: string; error?: string };
 
@@ -27,8 +27,14 @@ export async function deliverEmail(email: Email): Promise<Delivery> {
     const dir = path.join(process.cwd(), 'dev', 'outbox');
     await mkdir(dir, { recursive: true });
     const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.html`);
-    await writeFile(file, `<!-- A: ${email.to} | Oggetto: ${email.subject} -->\n${email.html}`);
-    for (const a of email.attachments ?? []) await writeFile(file.replace(/\.html$/, `-${a.filename}`), a.content);
+    let html = email.html;
+    for (const a of email.attachments ?? []) {
+      const name = file.replace(/\.html$/, `-${a.filename}`);
+      await writeFile(name, a.content);
+      // Le immagini in linea (cid:) puntano al file accanto, per vederle aprendo l'HTML.
+      if (a.contentId) html = html.replaceAll(`cid:${a.contentId}`, path.basename(name));
+    }
+    await writeFile(file, `<!-- A: ${email.to} | Oggetto: ${email.subject} -->\n${html}`);
     log.info('Email scritta nella cartella dev/outbox', { file: path.basename(file) });
     return { status: 'outbox', providerId: path.basename(file) };
   }

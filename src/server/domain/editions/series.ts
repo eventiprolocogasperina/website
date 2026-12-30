@@ -19,6 +19,7 @@ export type SeriesRow = {
   /** Logo del format su fondo chiaro e su fondo scuro (testata del PDF dei biglietti), se caricati. */
   logo: string | null;
   logoOnDark: string | null;
+  emailCover: string | null;
   editions: number;
 };
 
@@ -28,7 +29,7 @@ export async function listSeries(): Promise<SeriesRow[]> {
     .select({ s: series, n: sql<number>`(select count(*)::int from ${editions} where ${editions.seriesId} = ${series.id})` })
     .from(series)
     .orderBy(asc(series.name));
-  return rows.map(({ s, n }) => ({ id: s.id, slug: s.slug, name: s.name, description: s.description, landingPath: s.landingPath, dot: s.theme?.dot ?? 'gray', logo: assetPath(s.theme?.logo), logoOnDark: assetPath(s.theme?.logoOnDark), editions: n }));
+  return rows.map(({ s, n }) => ({ id: s.id, slug: s.slug, name: s.name, description: s.description, landingPath: s.landingPath, dot: s.theme?.dot ?? 'gray', logo: assetPath(s.theme?.logo), logoOnDark: assetPath(s.theme?.logoOnDark), emailCover: assetPath(s.theme?.emailCover), editions: n }));
 }
 
 const logoField = z
@@ -65,6 +66,8 @@ export const SeriesInput = z.object({
   /** Logo caricato da Admin › Format (Cloudinary) o percorso del sito. Omesso: resta com'è; null: si toglie. */
   logo: logoField,
   logoOnDark: logoField,
+  /** Foto in testa alle email dei biglietti: stesse regole dei loghi. */
+  emailCover: logoField,
 });
 export type SeriesInput = z.input<typeof SeriesInput>;
 
@@ -74,7 +77,7 @@ export async function saveSeries(ctx: Ctx, id: string | null, input: SeriesInput
   return withTransaction(async (tx) => {
     const [dup] = await tx.select({ id: series.id }).from(series).where(eq(series.slug, data.slug));
     if (dup && dup.id !== id) throw new DomainError('CONFLICT', { message: `Esiste già un format con lo slug "${data.slug}".` });
-    const logos = { ...(data.logo !== undefined ? { logo: data.logo } : {}), ...(data.logoOnDark !== undefined ? { logoOnDark: data.logoOnDark } : {}) };
+    const logos = { ...(data.logo !== undefined ? { logo: data.logo } : {}), ...(data.logoOnDark !== undefined ? { logoOnDark: data.logoOnDark } : {}), ...(data.emailCover !== undefined ? { emailCover: data.emailCover } : {}) };
     // Un logo a null si toglie dal tema (readBrand torna al ripiego).
     const withLogos = (theme: SeriesTheme): SeriesTheme => {
       const next: Record<string, unknown> = { ...theme, dot: data.dot };

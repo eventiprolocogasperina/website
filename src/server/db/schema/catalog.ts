@@ -36,6 +36,8 @@ export type SeriesTheme = {
   logoOnDark?: string;
   /** Icona piccola del format (es. la zucca /img/zuccaland/Pumpink.png): biglietti, decorazioni. */
   mark?: string;
+  /** Foto in testa alle email dei biglietti del format (ogni edizione può sceglierne un'altra). */
+  emailCover?: string;
   /** Font dei titoli e del testo nelle pagine pubbliche del format. */
   fontDisplay?: 'cormorant' | 'outfit' | 'sans';
   fontBody?: 'dm-sans' | 'inter';

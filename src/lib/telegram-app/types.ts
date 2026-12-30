@@ -117,4 +117,6 @@ export type TgOptions = {
   notice: { text: string; href: string | null; tone: string; until: string; by: string | null } | null;
   notes: { nextMeeting: { id: string; title: string; startsAt: string } | null; waiting: number; canTranscribe: boolean } | null;
   orderEditions: TgOrderEdition[];
+  /** L'utente può creare ordini (orders.edit) almeno su un'edizione: il riquadro si vede anche se nessuna è in vendita. */
+  canCreateOrders: boolean;
 };

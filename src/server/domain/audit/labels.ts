@@ -31,6 +31,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'edition.created': 'Edizione creata',
   'edition.duplicated': 'Edizione duplicata',
   'edition.updated': 'Edizione modificata',
+  'edition.ticket_email_updated': 'Email dei biglietti modificata',
   'edition.deleted': 'Edizione eliminata',
   'edition.status_changed': 'Stato dell’edizione cambiato',
   'edition.module_enabled': 'Modulo attivato',

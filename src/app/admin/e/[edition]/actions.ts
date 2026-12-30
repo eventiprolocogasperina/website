@@ -4,6 +4,7 @@ import { runAction } from '@/server/admin/run-action';
 import { getAdminCtx } from '@/server/auth/context';
 import { isDomainError } from '@/server/domain/errors';
 import { setSetupKind } from '@/server/domain/editions/setup';
+import { saveTicketEmailSettings } from '@/server/domain/editions/ticket-email';
 import {
   deleteDiscount,
   deleteProduct,
@@ -80,6 +81,9 @@ export async function deleteDiscountAction(edition: string, id: string) {
 
 export async function updateEditionAction(edition: string, input: UpdateEditionInput) {
   return runAction(['/admin'], (ctx) => updateEdition(ctx, edition, input));
+}
+export async function saveTicketEmailAction(edition: string, input: unknown) {
+  return runAction(['/admin'], (ctx) => saveTicketEmailSettings(ctx, edition, input));
 }
 export async function deleteEditionAction(edition: string) {
   return runAction(['/admin', '/eventi', '/'], (ctx) => deleteEdition(ctx, edition));
