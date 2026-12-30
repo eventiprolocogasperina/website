@@ -201,6 +201,13 @@
     {
       "idx": 28,
       "version": "7",
+      "when": 1798555024017,
+      "tag": "0028_riunioni",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
       "when": 1798555318533,
       "tag": "0029_soci_statuto",
       "breakpoints": true

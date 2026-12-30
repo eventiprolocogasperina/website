@@ -32,3 +32,10 @@ export function maskIban(iban: string): string {
   const clean = iban.replace(/\s/g, '');
   return `${clean.slice(0, 2)}…${clean.slice(-4)}`;
 }
+
+/**
+ * Stessa cifratura per gli altri segreti salvati nel database (es. la chiave API di Claude di un
+ * utente, tabella user_ai_keys): stessa chiave REFUND_ENCRYPTION_KEY, nessun valore di ripiego.
+ */
+export const encryptSecret = (plain: string, rawKey?: string) => encryptIban(plain, rawKey);
+export const decryptSecret = (stored: string, rawKey?: string) => decryptIban(stored, rawKey);

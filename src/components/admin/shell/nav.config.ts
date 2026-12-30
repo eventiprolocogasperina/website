@@ -3,6 +3,7 @@ import {
   BookOpen,
   Bell,
   CalendarDays,
+  Gavel,
   Camera,
   ChefHat,
   CloudRain,
@@ -91,6 +92,7 @@ export const ORG_NAV: NavGroup[] = [
     label: 'Associazione',
     items: [
       { label: 'Soci', href: '/admin/soci', permission: 'members.manage', icon: Users, keywords: ['iscritti', 'quote'] },
+      { label: 'Riunioni', href: '/admin/riunioni', permission: 'members.manage', icon: Gavel, keywords: ['assemblea', 'consiglio', 'cda', 'verbali', 'convocazione', 'ordine del giorno', 'calendario'] },
       { label: 'Costi generali', href: '/admin/costi', permission: 'costs.read', icon: Wallet, keywords: ['spese', 'saldo', 'bilancio', 'riepilogo'] },
       { label: 'Rendiconto per cassa', href: '/admin/rendiconto', permission: 'rendiconto.manage', icon: FileSpreadsheet, keywords: ['modello d', 'bilancio', 'runts', 'prima nota', 'terzo settore'] },
       { label: 'Inventario', href: '/admin/inventario', permission: 'inventory.read', icon: Package, keywords: ['materiale', 'magazzino', 'attrezzatura'] },
