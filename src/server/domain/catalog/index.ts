@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { romeDateTime } from '@/lib/dates';
 import type { Ctx } from '@/server/auth/context-shared';
@@ -8,6 +8,7 @@ import { discountsV2, editions, legacyIdMap, orderLines, ordersV2, products, quo
 import { audit } from '@/server/domain/audit';
 import { assertCan, editionForWrite } from '@/server/domain/editions';
 import { DomainError } from '@/server/domain/errors';
+import { priceCart } from '@/server/domain/pricing/cart';
 import { soldCounts } from '@/server/domain/orders/shared';
 import { computeAvailability, type Availability, type SoldCounts } from '@/server/domain/quotas/availability';
 import { legacySoldCounts } from '@/server/domain/quotas/legacy-sold';
@@ -441,6 +442,32 @@ export async function setDiscountActive(ctx: Ctx, id: string, active: boolean): 
   });
 }
 
+/**
+ * Vendite › Sconti, "Elimina i codici mai usati": in un colpo solo tutti i codici con used_count 0 che
+ * nessun ordine (nemmeno una bozza) cita, fuori dalle edizioni archiviate. Serve catalog.edit
+ * sull'associazione. Ogni codice eliminato resta nel registro attività.
+ */
+export async function deleteUnusedDiscounts(ctx: Ctx): Promise<{ deleted: number }> {
+  assertCan(ctx, 'catalog.edit');
+  return withTransaction(async (tx) => {
+    const victims = await tx
+      .select({ id: discountsV2.id, code: discountsV2.code, slug: editions.slug })
+      .from(discountsV2)
+      .leftJoin(editions, eq(editions.id, discountsV2.editionId))
+      .where(
+        and(
+          eq(discountsV2.usedCount, 0),
+          sql`(${editions.status} is null or ${editions.status} <> 'archived')`,
+          sql`not exists (select 1 from ${ordersV2} where ${ordersV2.discountId} = ${discountsV2.id})`,
+        ),
+      );
+    if (!victims.length) return { deleted: 0 };
+    await tx.delete(discountsV2).where(inArray(discountsV2.id, victims.map((v) => v.id)));
+    for (const v of victims) await audit(tx, ctx, 'discount.deleted', { entityType: 'discount', entityId: v.id, edition: v.slug, before: { code: v.code }, after: { bulk: true } });
+    return { deleted: victims.length };
+  });
+}
+
 export async function deleteDiscount(ctx: Ctx, slug: string, id: string): Promise<void> {
   assertCan(ctx, 'catalog.edit', slug);
   await withTransaction(async (tx) => {
@@ -451,4 +478,79 @@ export async function deleteDiscount(ctx: Ctx, slug: string, id: string): Promis
     await tx.delete(discountsV2).where(eq(discountsV2.id, id));
     await audit(tx, ctx, 'discount.deleted', { entityType: 'discount', entityId: id, edition: slug, before: { code: before.code } });
   });
+}
+
+// ─── Simulatore dello sconto ─────────────────────────────────────────────────
+
+export type DiscountSimulation = {
+  lines: { productId: string; name: string; quantity: number; unitPriceCents: number; discountCents: number; totalCents: number }[];
+  subtotalCents: number;
+  discountCents: number;
+  totalCents: number;
+  /** Il codice non toglie nulla a questo carrello (prodotti non ammessi). */
+  noEffect: boolean;
+  /** Perché oggi il codice non si potrebbe usare (non attivo, scaduto, non ancora valido), o null. */
+  todayProblem: string | null;
+};
+
+/**
+ * Prova un codice (anche non salvato) su un carrello di esempio dell'edizione, con lo stesso calcolo
+ * di checkout e cassa (priceCart). Non scrive nulla. Date, attivo e utilizzi si segnalano a parte:
+ * l'importo si calcola come se il codice valesse oggi.
+ */
+export async function simulateDiscount(ctx: Ctx, slug: string, input: DiscountInput & { lines: { productId: string; quantity: number }[] }): Promise<DiscountSimulation> {
+  assertCan(ctx, 'catalog.edit', slug);
+  const data = DiscountInput.parse({ ...input, code: input.code?.trim() ? input.code : 'PROVA' });
+  const lines = z
+    .array(z.object({ productId: z.uuid(), quantity: z.number().int().min(1).max(50) }))
+    .min(1, 'Scegli almeno un prodotto da provare.')
+    .max(30)
+    .parse(input.lines);
+  const editionId = await editionIdFor(slug);
+  const catalog = await loadCatalog(editionId);
+  const session = catalog.sessions[0]?.id ?? null;
+  const asPricing = (p: (typeof catalog.products)[number]) => ({ ...p, active: true, minPerOrder: null, maxPerOrder: null });
+  const discount = {
+    id: 'prova',
+    editionId,
+    kind: data.kind,
+    value: data.value,
+    maxUses: null,
+    usedCount: 0,
+    validFrom: null,
+    validUntil: null,
+    appliesToProductIds: data.appliesToProductIds,
+    active: true,
+  };
+  const cart = (withDiscount: boolean) =>
+    priceCart({
+      editionId,
+      channel: 'admin',
+      lines: lines.map((l) => ({ ...l, sessionId: session })),
+      products: catalog.products.map(asPricing),
+      sessions: catalog.sessions.map((s) => ({ id: s.id, status: 'open' })),
+      discount: withDiscount ? discount : null,
+    });
+  let priced;
+  let noEffect = false;
+  try {
+    priced = cart(true);
+  } catch (error) {
+    if (!(error instanceof DomainError && error.code === 'DISCOUNT_INVALID')) throw error;
+    priced = cart(false);
+    noEffect = true;
+  }
+  const now = new Date();
+  const from = data.validFrom ? romeDateTime(data.validFrom, '00:00') : null;
+  const until = data.validUntil ? romeDateTime(data.validUntil, '23:59') : null;
+  const todayProblem = !data.active ? 'è disattivato' : from && from > now ? 'non è ancora valido' : until && until <= now ? 'è scaduto' : null;
+  const name = (id: string) => catalog.products.find((p) => p.id === id)?.name ?? '';
+  return {
+    lines: priced.lines.map((l) => ({ productId: l.productId, name: name(l.productId), quantity: l.quantity, unitPriceCents: l.unitPriceCents, discountCents: l.discountCents, totalCents: l.totalCents })),
+    subtotalCents: priced.subtotalCents,
+    discountCents: priced.discountCents,
+    totalCents: priced.totalCents,
+    noEffect,
+    todayProblem,
+  };
 }

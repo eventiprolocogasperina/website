@@ -2,6 +2,7 @@ import { Download, History, Pencil, Tag } from 'lucide-react';
 import Link from 'next/link';
 import { AdminPage } from '@/components/admin/shell/AdminPage';
 import { DeleteDiscountButton } from '@/components/admin/discounts/DeleteDiscountButton';
+import { DeleteUnusedButton } from '@/components/admin/discounts/DeleteUnusedButton';
 import { ToggleDiscountButton } from '@/components/admin/discounts/ToggleDiscountButton';
 import { discountValue, filtersQuery, UsageFiltersForm } from '@/components/admin/discounts/UsageFilters';
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, Stat } from '@/components/ui';
@@ -10,7 +11,7 @@ import { formatMoney } from '@/lib/money';
 import { getAdminCtx } from '@/server/auth/context';
 import { pageDenied } from '@/server/auth/guard';
 import { can } from '@/server/auth/permissions';
-import { listDiscountsWithUsage, parseUsageFilters } from '@/server/domain/discounts/usage';
+import { hasFilters, listDiscountsWithUsage, parseUsageFilters } from '@/server/domain/discounts/usage';
 
 export const metadata = { title: 'Sconti' };
 
@@ -24,6 +25,8 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
   const filters = parseUsageFilters(await searchParams);
   const { discounts, totals, editions } = await listDiscountsWithUsage(ctx, filters);
   const canExport = can(ctx, 'reports.export') && can(ctx, 'orders.read');
+  // Senza filtri: il pulsante elimina tutti i mai usati, non solo quelli in vista.
+  const unused = hasFilters(filters) ? 0 : discounts.filter((d) => d.deletable).length;
   const canEdit = (slug: string | null) => can(ctx, 'catalog.edit', slug ? { edition: slug } : {});
   const q = filtersQuery(filters);
 
@@ -35,6 +38,7 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
         subtitle="Quante volte è stato usato ogni codice, quanto ha scontato e quando. Si creano e si modificano nel catalogo di ogni edizione; un codice mai usato si può eliminare anche da qui, uno già usato solo disattivare."
         secondaryActions={
           <>
+            {canEdit(null) && unused > 0 && <DeleteUnusedButton count={unused} />}
             <ButtonLink href="/admin/sconti/vecchi" variant="ghost" icon={History}>
               Codici di prima
             </ButtonLink>

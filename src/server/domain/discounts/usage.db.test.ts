@@ -9,7 +9,7 @@ import { anon, buyer, createDiscount, createEdition, key, owner, type Fixture } 
 import { closeTestDb, getDb } from '@/test/pg-client';
 
 const { getDiscountUsage, listDiscountsWithUsage, listUsages } = await import('./usage');
-const { deleteDiscountById, setDiscountActive } = await import('@/server/domain/catalog');
+const { deleteDiscountById, deleteUnusedDiscounts, setDiscountActive, simulateDiscount } = await import('@/server/domain/catalog');
 
 const enabled = !!process.env.TEST_DATABASE_URL;
 const none = { edition: null, from: null, to: null };
@@ -76,6 +76,27 @@ describe.skipIf(!enabled)('utilizzi dei codici sconto', () => {
     await setDiscountActive(owner, discountId, true);
     expect((await getDiscountUsage(owner, discountId, none)).discount.active).toBe(true);
     await expect(setDiscountActive(anon, discountId, false)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('"Elimina i mai usati" toglie solo i codici senza utilizzi né ordini', async () => {
+    const unused = await createDiscount({ code: `VUOTO${Date.now()}`, editionId: f.edition.id });
+    await expect(deleteUnusedDiscounts(anon)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const { deleted } = await deleteUnusedDiscounts(owner);
+    expect(deleted).toBeGreaterThanOrEqual(1);
+    const ids = (await getDb().select({ id: discountsV2.id }).from(discountsV2)).map((r) => r.id);
+    expect(ids).toContain(discountId);
+    expect(ids).not.toContain(unused.id);
+  });
+
+  it('il simulatore calcola come il checkout, senza salvare nulla', async () => {
+    const base = { code: '', kind: 'percent' as const, value: 20, maxUses: null, validFrom: null, validUntil: null, appliesToProductIds: [], active: true };
+    const sim = await simulateDiscount(owner, f.slug, { ...base, lines: [{ productId: f.ticket.id, quantity: 2 }, { productId: f.drink.id, quantity: 1 }] });
+    expect(sim).toMatchObject({ subtotalCents: 1100, discountCents: 220, totalCents: 880, noEffect: false, todayProblem: null });
+    const onlyDrink = await simulateDiscount(owner, f.slug, { ...base, appliesToProductIds: [f.ticket.id], lines: [{ productId: f.drink.id, quantity: 1 }] });
+    expect(onlyDrink).toMatchObject({ discountCents: 0, noEffect: true });
+    const expired = await simulateDiscount(owner, f.slug, { ...base, kind: 'fixed', value: 300, validUntil: '2020-01-01', lines: [{ productId: f.ticket.id, quantity: 1 }] });
+    expect(expired).toMatchObject({ discountCents: 300, todayProblem: 'è scaduto' });
+    await expect(simulateDiscount(anon, f.slug, { ...base, lines: [{ productId: f.ticket.id, quantity: 1 }] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('senza permessi niente utilizzi', async () => {
