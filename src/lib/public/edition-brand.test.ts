@@ -5,13 +5,13 @@ import { editionLinks } from './edition-links';
 describe('readBrand', () => {
   it('legge logo, icona e font del format', () => {
     const b = readBrand({ dot: 'orange', logo: '/img/zuccaland/Logo.png', mark: '/img/zuccaland/Pumpink.png', fontDisplay: 'cormorant' });
-    expect(b).toEqual({ dot: 'orange', logo: '/img/zuccaland/Logo.png', logoOnDark: '/img/zuccaland/Logo.png', mark: '/img/zuccaland/Pumpink.png', fontDisplay: 'cormorant', fontBody: 'dm-sans' });
+    expect(b).toEqual({ dot: 'orange', logo: '/img/zuccaland/Logo.png', logoOnDark: '/img/zuccaland/Logo.png', mark: '/img/zuccaland/Pumpink.png', emailCover: null, fontDisplay: 'cormorant', fontBody: 'dm-sans' });
   });
 
   it('scarta valori non validi senza rompere la pagina', () => {
-    expect(readBrand(null)).toEqual({ dot: 'gray', logo: null, logoOnDark: null, mark: null, fontDisplay: 'sans', fontBody: 'dm-sans' });
-    const b = readBrand({ dot: 'viola', logo: 'javascript:alert(1)', logoOnDark: '//evil.example/x.png', mark: 'img/rel.png', fontDisplay: 'comic', fontBody: 42 });
-    expect(b).toEqual({ dot: 'gray', logo: null, logoOnDark: null, mark: null, fontDisplay: 'sans', fontBody: 'dm-sans' });
+    expect(readBrand(null)).toEqual({ dot: 'gray', logo: null, logoOnDark: null, mark: null, emailCover: null, fontDisplay: 'sans', fontBody: 'dm-sans' });
+    const b = readBrand({ dot: 'viola', logo: 'javascript:alert(1)', logoOnDark: '//evil.example/x.png', mark: 'img/rel.png', emailCover: 'data:image/png;base64,x', fontDisplay: 'comic', fontBody: 42 });
+    expect(b).toEqual({ dot: 'gray', logo: null, logoOnDark: null, mark: null, emailCover: null, fontDisplay: 'sans', fontBody: 'dm-sans' });
     expect(readBrand({ logo: '/img/a.png" onerror="x' }).logo).toBeNull();
     expect(readBrand({ logo: 'https://res.cloudinary.com/x/logo.png' }).logo).toBe('https://res.cloudinary.com/x/logo.png');
   });

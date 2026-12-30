@@ -15,6 +15,8 @@ import { getSetupChecklist } from '@/server/domain/editions/setup';
 import { opensSales, readSetupState, salesBlockedMessage } from '@/lib/edition-setup';
 import { DeleteEditionSection } from './DeleteEditionSection';
 import { SettingsClient } from './SettingsClient';
+import { TicketEmailSection } from './TicketEmailSection';
+import { readTicketEmail } from '@/lib/ticket-email';
 
 export const metadata = { title: 'Impostazioni' };
 
@@ -76,6 +78,7 @@ export default async function EditionSettingsPage({ params }: EditionParams) {
         closing={closing}
         canSkipChecks={can(ctx, 'editions.archive', { edition: slug })}
       />
+      {kind !== 'pos' && <TicketEmailSection edition={e.slug} initial={readTicketEmail(e.moduleSettings)} readOnly={e.status === 'archived'} />}
       <DeleteEditionSection
         edition={e.slug}
         title={e.title}

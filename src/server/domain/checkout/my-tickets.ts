@@ -2,6 +2,7 @@ import 'server-only';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { readBrand, type EditionBrand } from '@/lib/edition-theme';
 import { editionLinks, type EditionLinks } from '@/lib/public/edition-links';
+import { readTicketEmail, type TicketEmailSettings } from '@/lib/ticket-email';
 import { moduleSettings } from '@/modules/registry';
 import { postponementRefundRight } from '@/modules/postponement/server';
 import { getDb } from '@/server/db/client';
@@ -34,6 +35,8 @@ export type MyOrder = {
     theme: string | null;
     brand: EditionBrand;
     format: { name: string; path: string } | null;
+    /** Foto, consigli e allegato dell'email dei biglietti (impostazioni dell'edizione). */
+    ticketEmail: TicketEmailSettings;
   } & EditionLinks;
   session: { id: string; label: string; startsAt: Date; endsAt: Date | null; status: string; rescheduledTo: string | null } | null;
   customer: { name: string | null; email: string } | null;
@@ -101,6 +104,7 @@ export async function getOrderByToken(token: string, now = new Date()): Promise<
       theme: row.theme?.dot ?? null,
       brand: readBrand(row.theme),
       format: row.seriesName && row.seriesPath ? { name: row.seriesName, path: row.seriesPath } : null,
+      ticketEmail: readTicketEmail(edition.moduleSettings),
       ...editionLinks(edition.pageBlocks, row.seriesBlocks),
     },
     session: s ? { id: s.id, label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, status: s.status, rescheduledTo: label(s.rescheduledToSessionId) } : null,

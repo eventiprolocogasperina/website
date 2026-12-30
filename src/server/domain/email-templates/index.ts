@@ -13,6 +13,7 @@ import { getOrderByToken, type MyOrder } from '@/server/domain/checkout/my-ticke
 import { siteUrl } from '@/server/email/send';
 import { isTemplateKey, TEMPLATE_DEFAULTS, TEMPLATE_KEYS, type TemplateKey, type TemplateVars } from './defaults';
 import { exampleVars, renderLayoutEmail, unknownVariables } from './render';
+import { loadEventLook } from '@/server/email/event-look-db';
 
 // Modelli email (prompt 18): predefiniti nel codice, sovrascrivibili da admin per tutte le edizioni o
 // per una sola. L'email parte sempre con il testo salvato al momento dell'invio: nessun deploy.
@@ -141,6 +142,6 @@ export async function previewVars(ctx: Ctx, orderId: string | null): Promise<Tem
 
 /** Email completa di un modello diverso dalla conferma (layout semplice). */
 export async function renderTemplateEmail(key: TemplateKey, editionId: string | null, vars: TemplateVars, draft?: { subject: string; body: string }) {
-  const t = draft ?? (await resolveTemplate(key, editionId));
-  return renderLayoutEmail(key, t, vars);
+  const [t, look] = await Promise.all([draft ?? resolveTemplate(key, editionId), loadEventLook(editionId)]);
+  return renderLayoutEmail(key, t, vars, look);
 }

@@ -118,6 +118,7 @@ function FormatSheet({ row, onClose }: { row: SeriesRow | null; onClose: () => v
     dot: row?.dot ?? 'gray',
     logo: row?.logo ?? null,
     logoOnDark: row?.logoOnDark ?? null,
+    emailCover: row?.emailCover ?? null,
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -205,6 +206,12 @@ function FormatSheet({ row, onClose }: { row: SeriesRow | null; onClose: () => v
             value={form.logoOnDark}
             onChange={(logoOnDark) => set({ logoOnDark })}
             dark
+          />
+          <LogoField
+            label="Foto per le email dei biglietti"
+            help="In testa all’email con i biglietti e alle altre email delle edizioni. Meglio orizzontale, con le decorazioni dell’evento. Ogni edizione può sceglierne un’altra nelle sue impostazioni."
+            value={form.emailCover}
+            onChange={(emailCover) => set({ emailCover })}
           />
           {error && (
             <p role="alert" className="text-body text-danger">
