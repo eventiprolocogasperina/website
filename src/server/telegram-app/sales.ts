@@ -11,6 +11,7 @@ import type { EditionSummary } from '@/server/domain/editions/types';
 import { orderEditionContext } from '@/server/domain/orders/admin-context';
 import { SELLING_STATUSES } from '@/server/domain/orders';
 import { SOLD_STATUSES } from '@/server/domain/stats';
+import { log } from '@/server/log';
 
 /*
  * "In vendita" della Mini App: per ogni edizione aperta (in vendita, esaurita o in corso) pochi numeri
@@ -159,7 +160,13 @@ export async function orderEditions(ctx: Ctx, editions: EditionSummary[]): Promi
   const list = editions.filter((e) => SELLING_STATUSES.admin.includes(e.status) && can(ctx, 'orders.edit', { edition: e.slug })).slice(0, 6);
   const out = await Promise.all(
     list.map(async (e) => {
-      const [c, availability] = await Promise.all([orderEditionContext(ctx, e.slug), getAvailability(e.id)]);
+      // Un'edizione che non si carica non toglie le altre (né il resto di Crea).
+      const loaded = await Promise.all([orderEditionContext(ctx, e.slug), getAvailability(e.id)]).catch((error) => {
+        log.error('Mini App Telegram: edizione non caricata per Nuovo ordine', { edition: e.slug, error });
+        return null;
+      });
+      if (!loaded) return null;
+      const [c, availability] = loaded;
       if (!c.can.create) return null;
       const remaining = new Map(availability.sessions.map((s) => [s.id, s.remaining]));
       return {

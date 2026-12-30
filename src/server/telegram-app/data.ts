@@ -22,6 +22,7 @@ import { hasOwnGeminiKey } from '@/server/domain/riunioni/ai';
 import { quickNotesInfo } from '@/server/domain/riunioni';
 import { currentSiteNotice } from '@/server/domain/site/notice';
 import { isMinor } from '@/server/domain/soci';
+import { log } from '@/server/log';
 import { orderEditions, salesOverview } from './sales';
 
 /*
@@ -282,7 +283,10 @@ export async function loadOptions(ctx: Ctx, now = new Date()): Promise<TgOptions
     can(ctx, 'content.edit') ? currentSiteNotice() : null,
     members ? quickNotesInfo(ctx, now) : null,
     members ? hasOwnGeminiKey(ctx) : false,
-    orderEditions(ctx, sorted),
+    orderEditions(ctx, sorted).catch((error) => {
+      log.error('Mini App Telegram: edizioni per Nuovo ordine non caricate', { error });
+      return [];
+    }),
   ]);
   return {
     discountEditions: sorted.filter((e) => e.status !== 'concluded' && can(ctx, 'catalog.edit', { edition: e.slug })).map(opt),
@@ -293,6 +297,7 @@ export async function loadOptions(ctx: Ctx, now = new Date()): Promise<TgOptions
     notice: notice && isNoticeActive(notice, now.getTime()) ? { text: notice.text, href: notice.href ?? null, tone: notice.tone, until: notice.until, by: notice.by ?? null } : null,
     notes: notes ? { ...notes, canTranscribe: gemini } : null,
     orderEditions: orders,
+    canCreateOrders: canSomewhere(ctx, 'orders.edit'),
   };
 }
 
