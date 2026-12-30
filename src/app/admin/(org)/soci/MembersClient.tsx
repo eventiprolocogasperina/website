@@ -157,17 +157,21 @@ function MemberSheet({ row, feeYear, onClose }: { row: MemberRow; feeYear: numbe
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent title={`${row.lastName} ${row.firstName}`} description={`${MEMBER_STATUS_LABELS[row.status]}${row.number ? ` · n. ${row.number}` : ''}`} size="lg">
         <div className="flex flex-col gap-5">
-          {row.status === 'applied' && (
+          {(row.status === 'applied' || row.status === 'awaiting_payment') && (
             <Card title="Domanda da valutare">
-              <p className="mb-3 text-label text-muted">Quota pagata. Ammettila o respingila come deciso dal Consiglio direttivo.</p>
+              <p className="mb-3 text-label text-muted">
+                {row.status === 'applied'
+                  ? 'Quota pagata. Ammettila o respingila come deciso dal Consiglio direttivo.'
+                  : 'La quota non è ancora pagata: per ammettere prima segnala pagata qui sotto (contanti o bonifico), poi compare “Ammetti”. Puoi già respingerla.'}
+              </p>
               <Checkbox label="Avvisa per email" checked={notify} onCheckedChange={setNotify} />
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button icon={UserCheck} disabled={busy} onClick={() => run(() => admitMemberAction(row.id, notify), (d) => `Socio ammesso con il numero ${(d as { number: number } | undefined)?.number ?? ''}`).then((ok) => ok && onClose())}>
+                <Button icon={UserCheck} disabled={busy || row.status !== 'applied'} onClick={() => run(() => admitMemberAction(row.id, notify), (d) => `Socio ammesso con il numero ${(d as { number: number } | undefined)?.number ?? ''}`).then((ok) => ok && onClose())}>
                   Ammetti
                 </Button>
               </div>
               <div className="mt-4 flex flex-col gap-2">
-                <Field label="Motivo del rifiuto" help="Va comunicato a chi ha fatto domanda (art. 23 CTS). La quota passa tra quelle da restituire.">
+                <Field label="Motivo del rifiuto" help={row.status === 'applied' ? 'Va comunicato a chi ha fatto domanda (art. 23 CTS). La quota passa tra quelle da restituire.' : 'Va comunicato a chi ha fatto domanda (art. 23 CTS). La quota non pagata viene annullata.'}>
                   <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                 </Field>
                 <div>
