@@ -1,18 +1,18 @@
 'use client';
 
-import { Camera, ChevronLeft, Megaphone, Mic, Newspaper, NotebookPen, Receipt, Square, TicketPercent } from 'lucide-react';
+import { Camera, ChevronLeft, Copy, Megaphone, Mic, Newspaper, NotebookPen, Receipt, Send, ShoppingCart, Square, TicketPercent } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { COST_PAYMENT_LABELS, COST_PAYMENT_METHODS } from '@/lib/costs';
 import type { DiscountDraft } from '@/lib/discounts/quick';
 import { formatMoney } from '@/lib/money';
 import { SITE_NOTICE_TONE_LABELS, SITE_NOTICE_TONES } from '@/lib/public/site-notice';
-import type { TgOptions, TgPerms } from '@/lib/telegram-app/types';
-import { api, haptic } from '../telegram';
+import type { TgOptions, TgOrderCreated, TgOrderEdition, TgPerms } from '@/lib/telegram-app/types';
+import { api, haptic, openExternal } from '../telegram';
 import { fmtDay, fmtTime, Icon, Skeleton, useConfirmedAction, useToast } from '../ui';
 
-type Form = 'sconto' | 'notizia' | 'spesa' | 'avviso' | 'foto' | 'nota';
+type Form = 'ordine' | 'sconto' | 'notizia' | 'spesa' | 'avviso' | 'foto' | 'nota';
 
-/** Crea: codice sconto, notizia, spesa con lo scontrino, avviso in cima al sito, foto dell'evento, appunto per la riunione. */
+/** Crea: ordine (link di pagamento o pagato), codice sconto, notizia, spesa con lo scontrino, avviso in cima al sito, foto dell'evento, appunto per la riunione. */
 export function Crea({ perms }: { perms: TgPerms }) {
   const [opts, setOpts] = useState<TgOptions | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -27,6 +27,7 @@ export function Crea({ perms }: { perms: TgPerms }) {
     load();
   };
   const tiles: Array<{ id: Form; show: boolean; title: string; sub: string; color: string; icon: React.ReactNode }> = [
+    { id: 'ordine', show: opts.orderEditions.length > 0, title: 'Nuovo ordine', sub: 'Link di pagamento o pagato', color: '#0f766e', icon: <ShoppingCart size={18} /> },
     { id: 'sconto', show: perms.catalog && opts.discountEditions.length > 0, title: 'Codice sconto', sub: 'Scritto a parole', color: '#7c3aed', icon: <TicketPercent size={18} /> },
     { id: 'notizia', show: perms.content, title: 'Notizia', sub: 'Con foto, sul sito', color: '#1b4baa', icon: <Newspaper size={18} /> },
     { id: 'spesa', show: perms.costs && (opts.costsGeneral || opts.costEditions.length > 0), title: 'Spesa', sub: 'Con la foto dello scontrino', color: '#1f9d55', icon: <Receipt size={18} /> },
@@ -46,6 +47,7 @@ export function Crea({ perms }: { perms: TgPerms }) {
         <div className="tg-top" style={{ padding: '0 4px 8px' }}>
           <h1>{t.title}</h1>
         </div>
+        {form === 'ordine' && <Ordine editions={opts.orderEditions} done={close} />}
         {form === 'sconto' && <Sconto opts={opts} done={close} />}
         {form === 'notizia' && <Notizia done={close} />}
         {form === 'spesa' && <Spesa opts={opts} done={close} />}
@@ -103,6 +105,242 @@ function EditionSelect({ value, onChange, options, general }: { value: string; o
 }
 
 const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
+
+// ─── Nuovo ordine ─────────────────────────────────────────────────────────────
+
+type OrderMode = 'paylink' | 'cash' | 'card_pos' | 'bank_transfer';
+const PAID_LABELS: Record<Exclude<OrderMode, 'paylink'>, string> = { cash: 'in contanti', card_pos: 'con il POS', bank_transfer: 'con bonifico' };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const firstOpen = (e: TgOrderEdition) => e.sessions.find((s) => s.status === 'open' && s.remaining !== 0)?.id ?? e.sessions[0]?.id ?? '';
+
+/** Nuovo ordine come in admin › Ordini: link di pagamento per email, o già pagato. I prezzi li ricalcola il server. */
+function Ordine({ editions, done }: { editions: TgOrderEdition[]; done: () => void }) {
+  const [slug, setSlug] = useState(editions[0].slug);
+  const ed = editions.find((e) => e.slug === slug) ?? editions[0];
+  const [mode, setMode] = useState<OrderMode>(ed.paylink ? 'paylink' : 'cash');
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [sessionId, setSessionId] = useState(firstOpen(ed));
+  const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
+  const [discountCode, setDiscountCode] = useState('');
+  const [note, setNote] = useState('');
+  const [sendTickets, setSendTickets] = useState(true);
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [result, setResult] = useState<TgOrderCreated | null>(null);
+  const [run, busy] = useConfirmedAction();
+  const toast = useToast();
+
+  const pickEdition = (next: string) => {
+    const e = editions.find((x) => x.slug === next)!;
+    setSlug(next);
+    setQty({});
+    setSessionId(firstOpen(e));
+    if (!e.paylink && mode === 'paylink') setMode('cash');
+  };
+  const products = ed.products.filter((p) => mode !== 'paylink' || p.paylink);
+  const lines = products.filter((p) => (qty[p.id] ?? 0) > 0);
+  const needsSession = lines.some((p) => p.requiresSession);
+  const estimate = lines.reduce((sum, p) => sum + p.priceCents * qty[p.id], 0);
+  const email = customer.email.trim();
+  const emailOk = EMAIL_RE.test(email);
+  const ready = lines.length > 0 && (!needsSession || !!sessionId) && (mode === 'paylink' ? emailOk && customer.name.trim().length >= 2 : !email || emailOk);
+  const session = ed.sessions.find((s) => s.id === sessionId);
+  const change = (id: string, d: number) => setQty((q) => ({ ...q, [id]: Math.max(0, Math.min(50, (q[id] ?? 0) + d)) }));
+  const clear = () => {
+    setResult(null);
+    setQty({});
+    setCustomer({ name: '', email: '', phone: '' });
+    setNote('');
+    setDiscountCode('');
+  };
+
+  const submit = () => {
+    const what = lines.map((p) => `${qty[p.id]}× ${p.name}`).join(', ');
+    const how = mode === 'paylink' ? `mandare il link di pagamento a ${email}` : `registrarlo come pagato ${PAID_LABELS[mode]}`;
+    run(
+      'ordine',
+      `${what}${needsSession && session ? ` · ${session.label}` : ''}. Totale indicativo ${formatMoney(estimate)}: ${how}?`,
+      () =>
+        api<TgOrderCreated>('ordine', {
+          json: {
+            editionId: ed.id,
+            sessionId: needsSession ? sessionId : null,
+            lines: lines.map((p) => ({ productId: p.id, quantity: qty[p.id] })),
+            customer: email ? { name: customer.name.trim(), email, phone: customer.phone.trim() } : null,
+            discountCode: discountCode.trim() || null,
+            note: note.trim() || null,
+            mode,
+            sendTickets: mode !== 'paylink' && ed.canSendTickets && !!email && sendTickets,
+            idempotencyKey: key,
+          },
+        }),
+      (r) => `Ordine ${r.code} creato`,
+    ).then((r) => {
+      if (!r) return;
+      setResult(r);
+      setKey(crypto.randomUUID());
+    });
+  };
+
+  if (result) {
+    const link = result.payUrl;
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(link!);
+        toast('Link copiato');
+      } catch {
+        toast('Non riesco a copiare: tieni premuto sul link.', true);
+      }
+    };
+    const outcome = link
+      ? result.emailSent
+        ? `Email con il link mandata a ${email}.`
+        : 'L’email non è partita: manda tu il link qui sotto.'
+      : result.emailSent
+        ? `Biglietti mandati a ${email}.`
+        : result.emailSent === false
+          ? 'I biglietti non sono partiti: rimandali da Cerca o dall’admin.'
+          : 'Nessuna email mandata.';
+    return (
+      <>
+        <div className="tg-card tg-pad">
+          <div className="tg-hint">Ordine</div>
+          <div style={{ fontSize: 24, fontWeight: 700 }}>{result.code}</div>
+          <div style={{ marginTop: 4 }}>
+            {formatMoney(result.totalCents)} · {result.status === 'paid' ? 'pagato' : result.status === 'pending' ? 'in attesa del pagamento' : result.status}
+          </div>
+          <div className="tg-hint" style={{ marginTop: 8 }}>
+            {outcome}
+          </div>
+          {link && (
+            <>
+              <div className="tg-input" style={{ marginTop: 10, fontSize: 13, overflowWrap: 'anywhere', userSelect: 'all' }}>
+                {link}
+              </div>
+              <div className="tg-btns" style={{ marginTop: 10 }}>
+                <button type="button" className="tg-btn sec" onClick={copy}>
+                  <Copy size={16} aria-hidden /> Copia
+                </button>
+                <button type="button" className="tg-btn sec" onClick={() => openExternal(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(`Link per pagare l’ordine ${result.code}`)}`)}>
+                  <Send size={16} aria-hidden /> Inoltra
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <button type="button" className="tg-btn big" style={{ marginTop: 12 }} onClick={clear}>
+          Un altro ordine
+        </button>
+        <button type="button" className="tg-btn sec big" style={{ marginTop: 8 }} onClick={done}>
+          Fatto
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="tg-card">
+        {editions.length > 1 && (
+          <Field label="Edizione">
+            <select className="tg-select" value={slug} onChange={(e) => pickEdition(e.target.value)}>
+              {editions.map((e) => (
+                <option key={e.slug} value={e.slug}>
+                  {e.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <div className="tg-field">
+          <span>Come paga</span>
+          <div className="tg-seg" role="group" aria-label="Come paga">
+            {ed.paylink && (
+              <button type="button" aria-pressed={mode === 'paylink'} onClick={() => setMode('paylink')}>
+                Manda il link
+              </button>
+            )}
+            {(Object.keys(PAID_LABELS) as Array<keyof typeof PAID_LABELS>).map((m) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
+                Pagato {PAID_LABELS[m]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="tg-card" style={{ marginTop: 10 }}>
+        {products.length === 0 && <div className="tg-pad tg-hint">Nessun prodotto vendibile {mode === 'paylink' ? 'con il link di pagamento' : 'dall’admin'}.</div>}
+        {products.map((p) => (
+          <div key={p.id} className="tg-row">
+            <div className="tg-grow">
+              <div className="tg-title">{p.name}</div>
+              <div className="tg-hint">{formatMoney(p.priceCents)}</div>
+            </div>
+            <div className="tg-qty">
+              <button type="button" onClick={() => change(p.id, -1)} disabled={!qty[p.id]} aria-label={`Meno ${p.name}`}>
+                −
+              </button>
+              <b>{qty[p.id] ?? 0}</b>
+              <button type="button" onClick={() => (haptic('tap'), change(p.id, 1))} aria-label={`Più ${p.name}`}>
+                +
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {needsSession && ed.sessions.length > 0 && (
+        <div className="tg-card" style={{ marginTop: 10 }}>
+          <Field label="Data">
+            <select className="tg-select" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
+              {ed.sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                  {s.remaining !== null ? ` · liberi ${s.remaining}` : ''}
+                  {s.status !== 'open' ? ' · chiusa' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      )}
+
+      <div className="tg-card" style={{ marginTop: 10 }}>
+        <Field label={mode === 'paylink' ? 'Nome e cognome' : 'Nome e cognome (facoltativo)'}>
+          <input className="tg-input" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} maxLength={120} autoComplete="off" />
+        </Field>
+        <Field label={mode === 'paylink' ? 'Email (riceve il link)' : 'Email (facoltativa)'}>
+          <input className="tg-input" type="email" inputMode="email" value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} maxLength={200} autoComplete="off" />
+        </Field>
+        <Field label="Telefono (facoltativo)">
+          <input className="tg-input" type="tel" inputMode="tel" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} maxLength={30} autoComplete="off" />
+        </Field>
+        {mode !== 'paylink' && ed.canSendTickets && emailOk && (
+          <label className="tg-field tg-check">
+            <input type="checkbox" checked={sendTickets} onChange={(e) => setSendTickets(e.target.checked)} />
+            <span style={{ margin: 0, fontSize: 15, color: 'var(--text)' }}>Manda i biglietti per email</span>
+          </label>
+        )}
+      </div>
+
+      <div className="tg-card" style={{ marginTop: 10 }}>
+        <Field label="Codice sconto (facoltativo)">
+          <input className="tg-input" value={discountCode} onChange={(e) => setDiscountCode(e.target.value.toUpperCase())} maxLength={40} autoCapitalize="characters" />
+        </Field>
+        <Field label="Nota interna (facoltativa)">
+          <input className="tg-input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+        </Field>
+      </div>
+
+      <p className="tg-hint" style={{ margin: '8px 4px' }}>
+        {mode === 'paylink' ? 'Il cliente riceve un’email con il link per pagare con la carta. I posti restano bloccati fino alla scadenza del link.' : 'L’incasso finisce negli ordini dell’admin, non nel turno di una cassa.'} Prezzi e sconto li ricalcola il sito.
+      </p>
+      <button type="button" className="tg-btn big" disabled={busy !== null || !ready} onClick={submit}>
+        {busy ? 'Creo…' : mode === 'paylink' ? `Invia il link · ${formatMoney(estimate)}` : `Registra pagato · ${formatMoney(estimate)}`}
+      </button>
+    </>
+  );
+}
 
 // ─── Sconto ───────────────────────────────────────────────────────────────────
 

@@ -31,6 +31,7 @@ const JSON_WRITES: Record<string, (ctx: Ctx, body: unknown) => Promise<unknown>>
   sconto: actions.createDiscount,
   avviso: actions.publishNotice,
   nota: actions.addNote,
+  ordine: actions.createOrderFromApp,
 };
 
 const FORM_WRITES: Record<string, (ctx: Ctx, form: FormData) => Promise<unknown>> = {
