@@ -4,7 +4,9 @@ import { readBrand } from '@/lib/edition-theme';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can } from '@/server/auth/permissions';
 import { getDb, withTransaction } from '@/server/db/client';
-import { editions } from '@/server/db/schema';
+import { editions, series } from '@/server/db/schema';
+import { editionLinks } from '@/lib/public/edition-links';
+import { readTicketEmail } from '@/lib/ticket-email';
 import { audit } from '@/server/domain/audit';
 import type { MyOrder } from '@/server/domain/checkout/my-tickets';
 import { orderForTemplate, previewVars, renderTemplateEmail, TemplateInput } from '@/server/domain/email-templates';
@@ -18,8 +20,10 @@ import type { Email } from './send';
 
 export type DraftInput = { key: string; edition: string | null; subject: string; body: string; orderId: string | null };
 
-/** Ordine d'esempio per la conferma quando non se ne sceglie uno. */
-function exampleOrder(): MyOrder {
+type ExampleEdition = Partial<MyOrder['edition']>;
+
+/** Ordine d'esempio per la conferma quando non se ne sceglie uno; con l'edizione scelta, la sua veste. */
+function exampleOrder(edition: ExampleEdition = {}): MyOrder {
   const now = new Date();
   return {
     id: 'esempio',
@@ -34,7 +38,10 @@ function exampleOrder(): MyOrder {
     expiresAt: null,
     payable: false,
     accessToken: 'esempio',
-    edition: { slug: 'esempio', title: 'Zuccaland 2026', location: 'Gasperina (CZ)', startsAt: now, endsAt: null, enabledModules: [], coverImage: null, theme: null, brand: readBrand(null), format: null, rulesUrl: null, map: null },
+    edition: { slug: 'esempio', title: 'Zuccaland 2026', location: 'Gasperina (CZ)', startsAt: now, endsAt: null, enabledModules: [], coverImage: null, brand: readBrand({ dot: 'orange', logo: '/img/zuccaland/Logo.png', fontDisplay: 'cormorant' }), format: null, rulesUrl: null, map: null,
+      theme: 'orange',
+      ticketEmail: { cover: null, tips: [{ icon: '🧥', title: 'Vestiti comodo', text: 'Scarpe chiuse: il campo può essere fangoso.' }], attachment: null },
+      ...edition },
     session: null,
     customer: { name: 'Maria Rossi', email: 'maria@example.com' },
     lines: [{ name: 'Ingresso', quantity: 3, unitPriceCents: 500, totalCents: 1500, sessionLabel: 'Sab 24 ott' }],
@@ -46,6 +53,18 @@ function exampleOrder(): MyOrder {
 
 type Built = { email: { subject: string; html: string; text: string; attachments?: Email['attachments'] }; editionId: string | null };
 
+/** Veste e impostazioni dell'edizione scelta nell'editor, per l'ordine d'esempio. */
+async function exampleEdition(id: string): Promise<ExampleEdition> {
+  const [row] = await getDb()
+    .select({ e: editions, theme: series.theme, seriesBlocks: series.pageBlocks })
+    .from(editions)
+    .leftJoin(series, eq(series.id, editions.seriesId))
+    .where(eq(editions.id, id));
+  if (!row) return {};
+  const { e } = row;
+  return { slug: e.slug, title: e.title, location: e.location, startsAt: e.startsAt ?? new Date(), endsAt: e.endsAt, coverImage: e.coverImage, theme: row.theme?.dot ?? null, brand: readBrand(row.theme), ticketEmail: readTicketEmail(e.moduleSettings), ...editionLinks(e.pageBlocks, row.seriesBlocks) };
+}
+
 async function build(ctx: Ctx, input: DraftInput, mode: 'preview' | 'send'): Promise<Built> {
   if (!can(ctx, 'settings.manage')) throw new DomainError('FORBIDDEN');
   const draft = TemplateInput.parse({ key: input.key, edition: input.edition, subject: input.subject, body: input.body });
@@ -53,7 +72,7 @@ async function build(ctx: Ctx, input: DraftInput, mode: 'preview' | 'send'): Pro
   const vars = await previewVars(ctx, input.orderId);
   if (draft.key === 'confirmation') {
     const real = input.orderId && can(ctx, 'orders.read') ? await orderForTemplate(input.orderId) : null;
-    const email = await renderConfirmation(real ?? exampleOrder(), 'paid', draft, vars, { inlineQr: mode === 'send' });
+    const email = await renderConfirmation(real ?? exampleOrder(edition ? await exampleEdition(edition.id) : {}), 'paid', draft, vars, { inlineQr: mode === 'send' });
     return { email, editionId: edition?.id ?? null };
   }
   return { email: await renderTemplateEmail(draft.key, edition?.id ?? null, vars, draft), editionId: edition?.id ?? null };

@@ -51,6 +51,8 @@ export type EditionBrand = {
   logo: string | null;
   logoOnDark: string | null;
   mark: string | null;
+  /** Foto in testa alle email del format (series.theme.emailCover). */
+  emailCover: string | null;
   fontDisplay: 'cormorant' | 'outfit' | 'sans';
   fontBody: 'dm-sans' | 'inter';
 };
@@ -71,6 +73,7 @@ export function readBrand(theme: unknown): EditionBrand {
     logo,
     logoOnDark: assetPath(t.logoOnDark) ?? logo,
     mark: assetPath(t.mark),
+    emailCover: assetPath(t.emailCover),
     fontDisplay: oneOf(t.fontDisplay, ['cormorant', 'outfit', 'sans'] as const, 'sans'),
     fontBody: oneOf(t.fontBody, ['dm-sans', 'inter'] as const, 'dm-sans'),
   };

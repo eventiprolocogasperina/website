@@ -20,6 +20,7 @@ const { reportError, resetAlertMemory } = await import('@/server/alerts');
 const { applyWhatsappStatuses, previewWhatsappBroadcast, sendWhatsappBroadcast } = await import('@/modules/broadcast/whatsapp');
 const real = await vi.importActual<typeof import('@/server/email/order-tickets')>('@/server/email/order-tickets');
 const { deliverEmail } = await import('@/server/email/send');
+const { saveTicketEmailSettings } = await import('@/server/domain/editions/ticket-email');
 
 const telegram = vi.fn(async (_chat: string, _text: string) => true);
 setTelegramClient({ sendMessage: telegram });
@@ -113,6 +114,17 @@ describe.skipIf(!enabled)('notifiche e sistema', () => {
     expect(sent.html).not.toContain('data:image');
     expect(sent.attachments?.find((a) => a.contentId === 'biglietto-qr')).toMatchObject({ contentType: 'image/png' });
     expect(sent.attachments?.some((a) => a.filename === `biglietti-${o.code}.pdf`)).toBe(true);
+    // Senza consigli niente "Prima di venire"; con i consigli e il PDF del sito, sezione, pulsante e allegato.
+    expect(sent.html).not.toContain('Prima di venire');
+    await saveTicketEmailSettings(owner, f.slug, { tips: [{ icon: '👟', title: 'Si cammina', text: 'Scarpe comode.' }], attachment: { label: 'Menu e tappe', url: '/A_and_P_menu_mail.pdf' } });
+    expect(await errorCode(saveTicketEmailSettings(roleOn('cashier', f.slug), f.slug, {}))).toBe('FORBIDDEN');
+    vi.mocked(deliverEmail).mockClear();
+    expect(await real.sendOrderTickets(o.id, { reason: 'resent' })).toBe(true);
+    const again = vi.mocked(deliverEmail).mock.calls[0][0];
+    expect(again.html).toContain('Prima di venire');
+    expect(again.html).toContain('Si cammina');
+    expect(again.html).toContain('https://www.prolocogasperina.it/A_and_P_menu_mail.pdf');
+    expect(again.attachments?.map((a) => a.filename)).toEqual(expect.arrayContaining(['qr-biglietto.png', 'evento.ics', `biglietti-${o.code}.pdf`, 'menu-e-tappe.pdf']));
     const [row] = await getDb().select().from(emailLog).where(eq(emailLog.orderId, o.id));
     expect(row).toMatchObject({ templateKey: 'confirmation', status: 'sent', providerId: 'test', recipientMasked: 'm***@example.com' });
     await resetTemplate(owner, { key: 'confirmation', edition: f.slug });

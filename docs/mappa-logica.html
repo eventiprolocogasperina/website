@@ -271,7 +271,7 @@ stateDiagram-v2
     <li><b>Se il totale è 0 €</b> (omaggio o sconto del 100%) l'ordine diventa pagato subito e parte l'email.</li>
     <li><b>Altrimenti</b> il browser va su <code>/api/nexi/checkout</code>, che rilegge importo e codice dal database, firma la richiesta (MAC) e la invia a Nexi con tre indirizzi: ritorno del browser (<code>url</code>), notifica al server (<code>urlpost</code>, nuovo da oggi) e annullo (<code>url_back</code>).</li>
     <li><b>Nexi risponde due volte</b>, in qualsiasi ordine: notifica server-to-server su <code>/api/nexi/notifica</code> e ritorno del browser su <code>/api/nexi/callback</code>. Entrambe verificano la firma a tempo costante e chiamano la stessa funzione, <code>confirmLegacyPayment</code>, che controlla anche che l’importo pagato sia il totale dell’ordine (altrimenti l’ordine resta in attesa e parte un allarme).</li>
-    <li><b>La prima conferma vince</b>: l'ordine passa a <code>PAID</code>, parte l'email con il PDF dei biglietti e un messaggio Telegram. La seconda conferma non rifà nulla.</li>
+    <li><b>La prima conferma vince</b>: l'ordine passa a <code>PAID</code>, parte l'email con il PDF dei biglietti (QR in linea, file del calendario, eventuale PDF dell'edizione come il menu) e un messaggio Telegram. La seconda conferma non rifà nulla.</li>
     <li><b>Il cliente arriva alla pagina di successo</b>; se il pagamento è fallito o annullato torna alla pagina dell'evento con un avviso.</li>
   </ol>
   <div class="diagram"><pre class="mermaid">
