@@ -66,7 +66,8 @@ export const HELP_TEXT =
   `🙋 <b>Azioni</b> (persone collegate, con i permessi del proprio utente)\n` +
   `▪️ /cerca &lt;codice, email, telefono o nome&gt; — stato dell’ordine, chi è entrato, bottone per rimandare i biglietti\n` +
   `▪️ /posti [edizione] — posti per data, bottoni +10, +20, Chiudi, Riapri\n` +
-  `▪️ /notizia &lt;titolo&gt; + testo sotto (anche come didascalia di una foto) — anteprima, poi Pubblica\n\n` +
+  `▪️ /notizia &lt;titolo&gt; + testo sotto (anche come didascalia di una foto) — anteprima, poi Pubblica\n` +
+  `▪️ /app — l’app della Pro Loco: oggi, da fare, cerca, crea (anche dal pulsante App in chat privata)\n\n` +
   `🔔 <b>Avvisi automatici</b>: nuovi ordini, pagamenti non riusciti, rimborsi, date quasi piene (con i bottoni dei posti), ogni chiusura Z, errori del sito, promemoria del lunedì.\n` +
   `<i>Ogni bottone che cambia qualcosa chiede conferma.</i>`;
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requirePermission } from '@/server/auth/context';
 
 const BOT_COMMANDS = [
+  { command: 'app', description: 'Apri l’app della Pro Loco' },
   { command: 'oggi', description: 'La giornata dell’edizione in corso' },
   { command: 'cerca', description: 'Trova un ordine: codice, email, telefono o nome' },
   { command: 'posti', description: 'Posti per data, con +10/+20 e chiudi/riapri' },
@@ -49,7 +50,16 @@ export async function GET() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ commands: BOT_COMMANDS }),
       }).catch(() => null);
-      return NextResponse.json({ success: true, message: 'Webhook impostato correttamente', url: webhookUrl });
+      // Pulsante "App" accanto al campo di testo nelle chat private: apre la Mini App (/tg).
+      const appUrl = new URL('/tg', webhookUrl).toString();
+      const menu = await fetch(`https://api.telegram.org/bot${botToken}/setChatMenuButton`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ menu_button: { type: 'web_app', text: 'App', web_app: { url: appUrl } } }),
+      })
+        .then((r) => r.json())
+        .catch(() => null);
+      return NextResponse.json({ success: true, message: 'Webhook impostato correttamente', url: webhookUrl, miniApp: menu?.ok ? appUrl : 'pulsante App non impostato' });
     } else {
       return NextResponse.json({ success: false, error: data.description }, { status: 500 });
     }
