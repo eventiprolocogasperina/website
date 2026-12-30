@@ -1,6 +1,8 @@
 'use server';
 
 import { runAction } from '@/server/admin/run-action';
+import { getAdminCtx } from '@/server/auth/context';
+import { isDomainError } from '@/server/domain/errors';
 import { setSetupKind } from '@/server/domain/editions/setup';
 import {
   deleteDiscount,
@@ -11,7 +13,9 @@ import {
   saveProduct,
   saveQuota,
   saveSession,
+  simulateDiscount,
   type DiscountInput,
+  type DiscountSimulation,
   type ProductInput,
   type QuotaInput,
   type SessionInput,
@@ -54,6 +58,21 @@ export async function deleteQuotaAction(edition: string, id: string) {
 
 export async function saveDiscountAction(edition: string, id: string | null, input: DiscountInput) {
   return runAction(paths(edition), (ctx) => saveDiscount(ctx, edition, id, input));
+}
+/** Prova un codice su un carrello di esempio: solo lettura, quindi senza runAction (che svuota la cache). */
+export async function simulateDiscountAction(
+  edition: string,
+  input: DiscountInput & { lines: { productId: string; quantity: number }[] },
+): Promise<{ ok: true; data: DiscountSimulation } | { ok: false; error: string }> {
+  const ctx = await getAdminCtx();
+  if (!ctx) return { ok: false, error: 'La sessione è scaduta. Accedi di nuovo.' };
+  try {
+    return { ok: true, data: await simulateDiscount(ctx, edition, input) };
+  } catch (error) {
+    if (isDomainError(error)) return { ok: false, error: error.message ?? 'Prova non riuscita.' };
+    if (error && typeof error === 'object' && 'issues' in error) return { ok: false, error: (error as { issues: { message: string }[] }).issues[0]?.message ?? 'Dati non validi.' };
+    throw error;
+  }
 }
 export async function deleteDiscountAction(edition: string, id: string) {
   return runAction(paths(edition), (ctx) => deleteDiscount(ctx, edition, id));

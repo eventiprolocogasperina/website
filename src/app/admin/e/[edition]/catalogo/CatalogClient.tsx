@@ -30,6 +30,7 @@ import {
 import { formatDate, romeDateKey } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { isLowStock, stockLabel } from '@/lib/cash/stock';
+import { DiscountSimulator } from './DiscountSimulator';
 import { deleteDiscountAction, deleteProductAction, deleteQuotaAction, saveDiscountAction, saveProductAction, saveQuotaAction, setProductStockAction } from '../actions';
 
 type Kind = 'ticket' | 'addon' | 'food' | 'drink' | 'merch' | 'donation' | 'service';
@@ -658,6 +659,19 @@ function DiscountSheet({ edition, item, products, onClose }: { edition: string; 
             </div>
           </Field>
           <Switch label="Attivo" checked={form.active} onCheckedChange={(active) => set({ active })} />
+          <DiscountSimulator
+            edition={edition}
+            products={products}
+            draft={{
+              code: form.code,
+              kind: form.kind,
+              value: form.kind === 'percent' ? Number(form.percent || Number.NaN) : (form.cents ?? Number.NaN),
+              validFrom: form.validFrom || null,
+              validUntil: form.validUntil || null,
+              appliesToProductIds: form.appliesToProductIds,
+              active: form.active,
+            }}
+          />
           {error && (
             <p role="alert" className="text-body text-danger">
               {error}
