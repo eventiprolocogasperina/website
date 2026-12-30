@@ -8,6 +8,7 @@ const { errorLevel, nodeForError } = await import('./systemMap');
 describe('mappa del sistema', () => {
   it('collega i testi dei log ai nodi', () => {
     expect(nodeForError('Nexi: firma non valida, pagamento non confermato')).toBe('pagamenti');
+    expect(nodeForError('Mini App Telegram: operazione non riuscita')).toBe('telegram');
     expect(nodeForError('Email del link di pagamento non inviata')).toBe('email');
     expect(nodeForError('Email dei biglietti non inviata · ResendError')).toBe('email');
     expect(nodeForError('Scanner: richiesta non riuscita')).toBe('ingresso');

@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, count, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { addDaysToKey, formatDateTime, romeDateKey } from '@/lib/dates';
+import { addDaysToKey, formatDate, formatDateTime, romeDateKey } from '@/lib/dates';
 import { admittedLongEnough, assemblyQuorum, BODY_LABELS, convocationDeadline, deadlineState, yearlyObligations, type MeetingBody } from '@/lib/riunioni/statuto';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can } from '@/server/auth/permissions';
@@ -251,6 +251,9 @@ export async function saveMeeting(ctx: Ctx, input: z.input<typeof MeetingInput>)
     await audit(db, ctx, 'meetings.updated', { entityType: 'meeting', entityId: d.id, after: { body: d.body, title: d.title, startsAt: d.startsAt, status: d.status ?? null } });
     return { id: d.id };
   }
+  // Appunti mandati dalla Mini App Telegram quando non c'era una riunione in programma: entrano qui.
+  const waiting = await takePendingNotes();
+  if (waiting.length) values.topics = [values.topics, ...waiting.map(noteLine)].filter(Boolean).join('\n');
   const [row] = await db
     .insert(meetings)
     .values({ ...values, status: d.status ?? 'proposed', createdBy: ctx.user?.id ?? null })
@@ -412,4 +415,75 @@ export async function riunioniAgenda(now = new Date()): Promise<RiunioniAgenda> 
       .map((r) => ({ id: r.id, title: r.title, startsAt: r.startsAt.toISOString() })),
     obligations,
   };
+}
+
+// ─── Appunti veloci (Mini App Telegram) ───────────────────────────────────────
+
+/**
+ * Un appunto ("da discutere alla prossima riunione"), scritto o dettato dal telefono. Va nelle "cose da
+ * discutere" della prossima riunione in programma (proposta o convocata); se non ce n'è nessuna resta
+ * in attesa in site_settings e entra nella prossima riunione creata. Niente tabella nuova.
+ */
+const KEY_PENDING_NOTES = 'riunioni.appunti_in_attesa';
+const PendingNotes = z.array(z.object({ text: z.string(), by: z.string(), at: z.string() })).max(200);
+export type QuickNote = z.infer<typeof PendingNotes>[number];
+
+export const QuickNoteInput = z.object({ text: z.string().trim().min(3, 'Scrivi almeno qualche parola.').max(1000) });
+
+/** "• testo (Nome, 30/12)": una riga nelle cose da discutere. */
+export const noteLine = (n: QuickNote) => `• ${n.text.replace(/\s+/g, ' ')} (${n.by}, ${formatDate(n.at, 'short')})`;
+
+async function readPendingNotes(): Promise<QuickNote[]> {
+  try {
+    const parsed = PendingNotes.safeParse(JSON.parse((await getSetting(KEY_PENDING_NOTES)) ?? '[]'));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+}
+
+async function takePendingNotes(): Promise<QuickNote[]> {
+  const notes = await readPendingNotes();
+  if (notes.length) await getDb().delete(siteSettings).where(eq(siteSettings.key, KEY_PENDING_NOTES));
+  return notes;
+}
+
+/** Prossima riunione in programma che può ancora ricevere argomenti. */
+async function nextOpenMeeting(now: Date) {
+  const [m] = await getDb()
+    .select({ id: meetings.id, title: meetings.title, startsAt: meetings.startsAt, topics: meetings.topics })
+    .from(meetings)
+    .where(and(gte(meetings.startsAt, now), sql`${meetings.status} in ('proposed', 'convened')`))
+    .orderBy(asc(meetings.startsAt))
+    .limit(1);
+  return m ?? null;
+}
+
+export type QuickNotesInfo = { nextMeeting: { id: string; title: string; startsAt: string } | null; waiting: number };
+
+export async function quickNotesInfo(ctx: Ctx, now = new Date()): Promise<QuickNotesInfo> {
+  assertManage(ctx);
+  const [m, waiting] = await Promise.all([nextOpenMeeting(now), readPendingNotes()]);
+  return { nextMeeting: m ? { id: m.id, title: m.title, startsAt: m.startsAt.toISOString() } : null, waiting: waiting.length };
+}
+
+export async function addQuickNote(ctx: Ctx, input: z.input<typeof QuickNoteInput>, now = new Date()): Promise<{ meeting: { id: string; title: string } | null }> {
+  assertManage(ctx);
+  const { text } = QuickNoteInput.parse(input);
+  const note: QuickNote = { text, by: ctx.user?.name?.split(' ')[0] || 'Telegram', at: now.toISOString() };
+  const db = getDb();
+  const m = await nextOpenMeeting(now);
+  if (m) {
+    const topics = [m.topics, noteLine(note)].filter(Boolean).join('\n').slice(0, 8000);
+    await db.update(meetings).set({ topics, updatedAt: now }).where(eq(meetings.id, m.id));
+    await audit(db, ctx, 'meetings.note_added', { entityType: 'meeting', entityId: m.id, after: { length: text.length } });
+    return { meeting: { id: m.id, title: m.title } };
+  }
+  const notes = [...(await readPendingNotes()), note].slice(-200);
+  await db
+    .insert(siteSettings)
+    .values({ key: KEY_PENDING_NOTES, value: JSON.stringify(notes) })
+    .onConflictDoUpdate({ target: siteSettings.key, set: { value: JSON.stringify(notes), updatedAt: sql`CURRENT_TIMESTAMP` } });
+  await audit(db, ctx, 'meetings.note_added', { entityType: 'setting', entityId: KEY_PENDING_NOTES, after: { length: text.length, waiting: notes.length } });
+  return { meeting: null };
 }

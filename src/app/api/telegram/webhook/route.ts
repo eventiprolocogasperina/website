@@ -13,6 +13,7 @@ import { allowedChatIds } from '@/server/domain/notifications/settings';
 import { handleNewsUpdate } from '@/server/domain/notifications/news-bot';
 import { handleBotAction } from '@/server/domain/notifications/bot-actions';
 import { handleDiscountUpdate } from '@/server/domain/notifications/discount-bot';
+import { handleAppCommand } from '@/server/telegram-app/bot-command';
 
 /** Telegram invia il secret_token scelto in /api/telegram/setup in questo header. */
 function hasValidTelegramSecret(request: Request): boolean {
@@ -101,6 +102,8 @@ export async function POST(request: Request) {
     if (await handleDiscountUpdate(data)) return NextResponse.json({ ok: true });
     // /cerca, /posti e i bottoni di ordini e posti: stessa regola, la persona collegata con i suoi permessi.
     if (await handleBotAction(data)) return NextResponse.json({ ok: true });
+    // /app: bottone che apre la Mini App (/tg). L'accesso lo controlla poi /api/tg.
+    if (await handleAppCommand(data)) return NextResponse.json({ ok: true });
 
     // Gestione messaggi standard
     if (data.message && data.message.text) {

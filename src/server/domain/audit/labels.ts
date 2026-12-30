@@ -144,4 +144,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'membership.exported': 'Libro soci esportato',
   'member_codes.synced': 'Codici soci aggiornati',
   'member_codes.sent': 'Codici soci inviati per email',
+  'site.notice_published': 'Avviso pubblicato in cima al sito',
+  'site.notice_removed': 'Avviso in cima al sito tolto',
+  'meetings.note_added': 'Appunto aggiunto per la prossima riunione',
+  'gallery.photos_added': 'Foto aggiunte alla galleria',
+  'news.published_from_app': 'Notizia pubblicata dalla Mini App Telegram',
 };
