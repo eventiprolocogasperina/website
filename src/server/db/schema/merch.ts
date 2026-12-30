@@ -1,16 +1,7 @@
-import { sql } from "drizzle-orm";
-import {
-  boolean,
-  check,
-  index,
-  integer,
-  pgTable,
-  text,
-  timestamp,
-  uuid,
-} from "drizzle-orm/pg-core";
-import { users } from "./auth";
-import { ordersV2 } from "./orders";
+import { sql } from 'drizzle-orm';
+import { boolean, check, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { users } from './auth';
+import { ordersV2 } from './orders';
 
 /*
  * Merchandising dell'associazione (t-shirt, borracce, ...): un catalogo unico con le varianti (taglia,
@@ -23,89 +14,75 @@ import { ordersV2 } from "./orders";
  */
 
 const timestamps = {
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 };
 
 export const merchItems = pgTable(
-  "merch_items",
+  'merch_items',
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    name: text("name").notNull(),
-    description: text("description"),
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    description: text('description'),
     /** Prezzo di listino: lo prendono le vendite a mano e, come proposta, i prodotti portati a un evento. */
-    priceCents: integer("price_cents").notNull(),
+    priceCents: integer('price_cents').notNull(),
     /** Costo d'acquisto di un pezzo, facoltativo: serve solo per il margine nella scheda. */
-    costCents: integer("cost_cents"),
-    active: boolean("active").default(true).notNull(),
-    sort: integer("sort").default(0).notNull(),
+    costCents: integer('cost_cents'),
+    active: boolean('active').default(true).notNull(),
+    sort: integer('sort').default(0).notNull(),
     ...timestamps,
   },
-  (t) => [
-    check(
-      "merch_items_price",
-      sql`${t.priceCents} >= 0 AND (${t.costCents} IS NULL OR ${t.costCents} >= 0)`,
-    ),
-  ],
+  (t) => [check('merch_items_price', sql`${t.priceCents} >= 0 AND (${t.costCents} IS NULL OR ${t.costCents} >= 0)`)],
 );
 
 export const merchVariants = pgTable(
-  "merch_variants",
+  'merch_variants',
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    itemId: uuid("item_id")
+    id: uuid('id').primaryKey().defaultRandom(),
+    itemId: uuid('item_id')
       .notNull()
       .references(() => merchItems.id),
     /** Taglia, colore o entrambi ("Nera · M"); vuoto per un articolo senza varianti. */
-    label: text("label").default("").notNull(),
-    active: boolean("active").default(true).notNull(),
-    sort: integer("sort").default(0).notNull(),
+    label: text('label').default('').notNull(),
+    active: boolean('active').default(true).notNull(),
+    sort: integer('sort').default(0).notNull(),
     ...timestamps,
   },
-  (t) => [index("merch_variants_item_idx").on(t.itemId)],
+  (t) => [index('merch_variants_item_idx').on(t.itemId)],
 );
 
 /** Carichi (pezzi arrivati, > 0) e rettifiche con segno (conteggio, persi, omaggi): mai cancellati. */
 export const merchMovements = pgTable(
-  "merch_movements",
+  'merch_movements',
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    variantId: uuid("variant_id")
+    id: uuid('id').primaryKey().defaultRandom(),
+    variantId: uuid('variant_id')
       .notNull()
       .references(() => merchVariants.id),
-    kind: text("kind").notNull(),
-    quantity: integer("quantity").notNull(),
-    reason: text("reason"),
-    createdBy: uuid("created_by").references(() => users.id),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    kind: text('kind').notNull(),
+    quantity: integer('quantity').notNull(),
+    reason: text('reason'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
-    index("merch_movements_variant_idx").on(t.variantId, t.createdAt),
-    check(
-      "merch_movements_kind",
-      sql`${t.kind} IN ('load', 'correction') AND ${t.quantity} <> 0 AND (${t.kind} <> 'load' OR ${t.quantity} > 0)`,
-    ),
+    index('merch_movements_variant_idx').on(t.variantId, t.createdAt),
+    check('merch_movements_kind', sql`${t.kind} IN ('load', 'correction') AND ${t.quantity} <> 0 AND (${t.kind} <> 'load' OR ${t.quantity} > 0)`),
   ],
 );
 
 /** Prenotazione o vendita a mano: chi l'ha chiesta (anche senza email) e quando è stata consegnata. */
 export const merchOrders = pgTable(
-  "merch_orders",
+  'merch_orders',
   {
-    orderId: uuid("order_id")
+    orderId: uuid('order_id')
       .primaryKey()
       .references(() => ordersV2.id),
-    contactName: text("contact_name").notNull(),
-    contactPhone: text("contact_phone"),
-    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
-    deliveredBy: uuid("delivered_by").references(() => users.id),
+    contactName: text('contact_name').notNull(),
+    contactPhone: text('contact_phone'),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    deliveredBy: uuid('delivered_by').references(() => users.id),
     ...timestamps,
   },
-  (t) => [index("merch_orders_open_idx").on(t.deliveredAt)],
+  (t) => [index('merch_orders_open_idx').on(t.deliveredAt)],
 );
