@@ -5,12 +5,55 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { screenId, useHeartbeat } from './useHeartbeat';
 
 type Entry = { number: number; department: string; calledAt: string };
-type Data = { title: string; ready: Entry[]; sound: boolean; voice: boolean; reload: string[] };
+type Data = { title: string; ready: Entry[]; sound: boolean; voice: boolean; phrases?: string[]; reload: string[] };
 
 const REFRESH_MS = 4000;
 /** Il numero appena chiamato resta evidenziato per 12 secondi. */
 const FLASH_MS = 12_000;
 const RELOAD_GRACE_MS = 15_000;
+/** Ogni frase resta a schermo 9 secondi. */
+const PHRASE_MS = 9000;
+
+/** Animazioni delle frasi: entrata morbida e un'icona che dondola. Ferme con «riduci movimento». */
+const PHRASE_CSS = `
+@keyframes pl-phrase-in { 0% { opacity: 0; transform: translateY(24px) scale(.97); filter: blur(4px); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes pl-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-10px) rotate(4deg); } }
+@keyframes pl-dots { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
+.pl-phrase { animation: pl-phrase-in .9s cubic-bezier(.2,.7,.2,1) both; }
+.pl-bob { display: inline-block; animation: pl-bob 2.8s ease-in-out infinite; }
+.pl-dot { animation: pl-dots 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pl-phrase, .pl-bob, .pl-dot { animation: none; } }
+`;
+
+/** Separa l'emoji finale (se c'è) dal testo, per farla dondolare a parte. */
+function splitEmoji(text: string): [string, string] {
+  const m = text.match(/^(.*?)\s*(\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f]*)$/u);
+  return m ? [m[1]!, m[2]!] : [text, ''];
+}
+
+/** Frasi che girano durante l'attesa, una alla volta, con una dissolvenza. */
+function Phrases({ phrases, big }: { phrases: string[]; big: boolean }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (phrases.length < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % phrases.length), PHRASE_MS);
+    return () => clearInterval(t);
+  }, [phrases.length]);
+  if (!phrases.length) return null;
+  const [text, emoji] = splitEmoji(phrases[i % phrases.length]!);
+  return (
+    <div className={big ? 'flex flex-col items-center gap-8 text-center' : 'flex flex-col gap-4'}>
+      <p key={i} className={`pl-phrase font-semibold text-balance ${big ? 'max-w-5xl text-[3.25rem] leading-tight' : 'text-[2rem] leading-snug'}`}>
+        {text} {emoji && <span className="pl-bob">{emoji}</span>}
+      </p>
+      <span aria-hidden className={`flex gap-3 ${big ? 'justify-center' : ''}`}>
+        {[0, 1, 2].map((d) => (
+          <span key={d} className="pl-dot h-3 w-3 rounded-full bg-primary" style={{ animationDelay: `${d * 0.2}s` }} />
+        ))}
+      </span>
+    </div>
+  );
+}
 
 const keyOf = (e: Entry) => `${e.number}|${e.department}|${e.calledAt}`;
 
@@ -74,6 +117,7 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
   });
   const ordered = useMemo(() => [...data.ready].sort((a, b) => (a.calledAt < b.calledAt ? 1 : -1)), [data.ready]);
   const current = ordered[0] ?? null;
+  const phrases = data.phrases ?? [];
   const others = ordered.slice(1);
 
   // Annunci uno dopo l'altro: din-don e, se attiva, la voce.
@@ -198,13 +242,14 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
 
   return (
     <div className="ui-root flex min-h-dvh flex-col bg-bg p-6 text-fg">
+      <style>{PHRASE_CSS}</style>
       <header className="mb-4 flex items-baseline justify-between gap-4">
         <h1 className="text-[2.5rem] font-black">{data.title}</h1>
         <p className="text-[2rem] font-semibold tabular-nums text-muted">{now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>
       </header>
 
       {!current ? (
-        <p className="m-auto text-center text-[2.5rem] text-muted">Nessun numero chiamato in questo momento</p>
+        <div className="m-auto">{phrases.length ? <Phrases phrases={phrases} big /> : <p className="text-center text-[2.5rem] text-muted">Nessun numero chiamato in questo momento</p>}</div>
       ) : (
         <main className="grid flex-1 gap-6 lg:grid-cols-[3fr_2fr]">
           <section aria-live="assertive" aria-label="Numero chiamato" className={`flex flex-col items-center justify-center rounded-3xl p-6 text-center transition-colors ${flashKey === keyOf(current) ? 'animate-pulse bg-success text-white' : 'bg-success-bg text-success'}`}>
@@ -212,7 +257,7 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
             <p className="text-[min(40vh,22rem)] leading-none font-black tabular-nums">{current.number}</p>
             {departments.length > 1 && current.department && <p className="text-[2.5rem] font-semibold">{current.department}</p>}
           </section>
-          <section aria-label="Altri numeri chiamati">
+          <section aria-label="Altri numeri chiamati" className="flex flex-col">
             <h2 className="mb-4 text-[2rem] font-semibold text-muted">Chiamati</h2>
             {others.length === 0 ? (
               <p className="text-[1.75rem] text-muted">—</p>
@@ -225,6 +270,11 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
                   </li>
                 ))}
               </ul>
+            )}
+            {phrases.length > 0 && (
+              <div className="mt-auto rounded-3xl bg-surface p-6 pt-8">
+                <Phrases phrases={phrases} big={false} />
+              </div>
             )}
           </section>
         </main>

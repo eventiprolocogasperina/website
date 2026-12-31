@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_WAITING_PHRASES } from '@/modules/departments/module';
 import type { Status, Ticket } from './DepartmentBoard';
 
 /*
@@ -87,5 +88,5 @@ export function demoReady(state: DemoState) {
     .filter((t) => t.status === 'ready' && t.calledAt && t.number !== null)
     .map((t) => ({ number: t.number!, department: 'Cucina', calledAt: t.calledAt! }))
     .sort((a, b) => a.calledAt.localeCompare(b.calledAt));
-  return { title: 'Prova eliminacode', ready, sound: true, voice: state.voice, reload: [] as string[] };
+  return { title: 'Prova eliminacode', ready, sound: true, voice: state.voice, phrases: DEFAULT_WAITING_PHRASES.split('\n'), reload: [] as string[] };
 }
