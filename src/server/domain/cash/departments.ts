@@ -1,10 +1,10 @@
 import 'server-only';
-import { and, asc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { moduleSettings } from '@/modules/registry';
 import type { Ctx } from '@/server/auth/context-shared';
 import { getDb, withTransaction } from '@/server/db/client';
-import { cashSales, editions, orderLines, ordersV2, products } from '@/server/db/schema';
+import { cashSales, editions, orderLines, ordersV2, products, screenHeartbeats } from '@/server/db/schema';
 import { audit } from '@/server/domain/audit';
 import { DomainError } from '@/server/domain/errors';
 import { lockOrder, requireModule } from '@/server/domain/orders/shared';
@@ -18,6 +18,15 @@ export type PrepStatus = (typeof PREP_STATUSES)[number];
 const WINDOW_MS = 12 * 60 * 60_000;
 /** I "Pronti" restano a schermo per 20 minuti, poi si presume che siano stati ritirati. */
 const READY_WINDOW_MS = 20 * 60_000;
+/** Le consegnate restano sul tablet per mezz'ora (per annullare uno sbaglio), poi escono dalla lettura. */
+const DELIVERED_WINDOW_MS = 30 * 60_000;
+
+/** Impostazioni del modulo reparti che servono agli schermi. */
+export type DepartmentSettings = { simpleQueue: boolean; callSound: boolean; callVoice: boolean; readyScreen: boolean };
+export function departmentSettings(moduleSettingsJson: Record<string, unknown>): DepartmentSettings {
+  const s = moduleSettings('departments', moduleSettingsJson) as Partial<DepartmentSettings>;
+  return { simpleQueue: !!s.simpleQueue, callSound: s.callSound !== false, callVoice: !!s.callVoice, readyScreen: !!s.readyScreen };
+}
 
 export type DepartmentTicket = {
   orderId: string;
@@ -25,6 +34,8 @@ export type DepartmentTicket = {
   code: string;
   at: string;
   status: PrepStatus;
+  /** Quando è stata chiamata (Pronte), per «Richiama» e per l'ordine sul TV. */
+  calledAt: string | null;
   lines: Array<{ name: string; quantity: number }>;
 };
 
@@ -34,8 +45,11 @@ export function ticketStatus(statuses: string[]): PrepStatus {
   return PREP_STATUSES[Number.isFinite(idx) ? idx : 0];
 }
 
-async function editionBySlug(slug: string) {
-  const [e] = await getDb().select().from(editions).where(eq(editions.slug, slug));
+/** Solo le colonne che servono: gli schermi leggono spesso e la riga intera contiene la pagina (§ traffico Neon). */
+const editionCols = { id: editions.id, slug: editions.slug, title: editions.title, enabledModules: editions.enabledModules, moduleSettings: editions.moduleSettings };
+
+export async function editionBySlug(slug: string) {
+  const [e] = await getDb().select(editionCols).from(editions).where(eq(editions.slug, slug));
   if (!e) throw new DomainError('NOT_FOUND');
   return e;
 }
@@ -50,12 +64,12 @@ export async function listDepartments(editionId: string): Promise<string[]> {
 }
 
 /** Comande di un reparto per lo schermo cucina, dalla più vecchia. */
-export async function departmentQueue(ctx: Ctx, slug: string, department: string, now = new Date()): Promise<DepartmentTicket[]> {
+export async function departmentQueue(ctx: Ctx, slug: string, department: string, now = new Date(), known?: { id: string; enabledModules: string[] }): Promise<DepartmentTicket[]> {
   assertCanOn(ctx, 'pos.sell', slug);
-  const edition = await editionBySlug(slug);
+  const edition = known ?? (await editionBySlug(slug));
   requireModule(edition, 'departments');
   const rows = await getDb()
-    .select({ orderId: ordersV2.id, code: ordersV2.code, at: ordersV2.createdAt, number: cashSales.number, name: products.name, quantity: orderLines.quantity, status: orderLines.prepStatus })
+    .select({ orderId: ordersV2.id, code: ordersV2.code, at: ordersV2.createdAt, number: cashSales.number, name: products.name, quantity: orderLines.quantity, status: orderLines.prepStatus, readyAt: orderLines.readyAt })
     .from(orderLines)
     .innerJoin(ordersV2, eq(ordersV2.id, orderLines.orderId))
     .innerJoin(cashSales, eq(cashSales.orderId, ordersV2.id))
@@ -67,17 +81,37 @@ export async function departmentQueue(ctx: Ctx, slug: string, department: string
         eq(orderLines.department, department),
         isNotNull(orderLines.prepStatus),
         gt(ordersV2.createdAt, new Date(now.getTime() - WINDOW_MS)),
+        or(ne(orderLines.prepStatus, 'delivered'), gt(orderLines.updatedAt, new Date(now.getTime() - DELIVERED_WINDOW_MS))),
       ),
     )
     .orderBy(asc(ordersV2.createdAt));
   const map = new Map<string, DepartmentTicket & { statuses: string[] }>();
   for (const r of rows) {
-    const t = map.get(r.orderId) ?? { orderId: r.orderId, number: r.number, code: r.code, at: r.at.toISOString(), status: 'pending' as PrepStatus, lines: [], statuses: [] };
+    const t = map.get(r.orderId) ?? { orderId: r.orderId, number: r.number, code: r.code, at: r.at.toISOString(), status: 'pending' as PrepStatus, calledAt: null, lines: [], statuses: [] };
     t.lines.push({ name: r.name, quantity: r.quantity });
     t.statuses.push(r.status!);
+    if (r.readyAt && (!t.calledAt || r.readyAt.toISOString() > t.calledAt)) t.calledAt = r.readyAt.toISOString();
     map.set(r.orderId, t);
   }
   return [...map.values()].map(({ statuses, ...t }) => ({ ...t, status: ticketStatus(statuses) }));
+}
+
+/**
+ * «Impronta» delle comande di un reparto: una riga sola, per capire a ogni giro del flusso se serve
+ * rileggere la lista intera. Con lo schermo indicato dice anche se l'admin ha chiesto di ricaricarlo.
+ */
+export async function departmentVersion(editionId: string, department: string, screenId: string | null, now = new Date()): Promise<{ version: string; reload: boolean }> {
+  const [row] = await getDb()
+    .select({
+      n: count(),
+      last: sql<string | null>`max(${orderLines.updatedAt})::text`,
+      reload: screenId ? sql<boolean>`exists(select 1 from ${screenHeartbeats} where ${screenHeartbeats.id} = ${screenId} and ${screenHeartbeats.reloadRequestedAt} is not null)` : sql<boolean>`false`,
+    })
+    .from(orderLines)
+    .innerJoin(ordersV2, eq(ordersV2.id, orderLines.orderId))
+    .where(and(eq(ordersV2.editionId, editionId), eq(orderLines.department, department), isNotNull(orderLines.prepStatus), gt(ordersV2.createdAt, new Date(now.getTime() - WINDOW_MS))));
+  // Il numero arriva dopo la vendita offline e le consegnate escono dalla finestra: entrano nell'impronta i minuti.
+  return { version: `${row?.n ?? 0}|${row?.last ?? ''}|${Math.floor(now.getTime() / DELIVERED_WINDOW_MS)}`, reload: !!row?.reload };
 }
 
 export const PrepStatusInput = z.object({ orderId: z.uuid(), department: z.string().trim().min(1).max(80), status: z.enum(PREP_STATUSES) });
@@ -92,7 +126,8 @@ export async function setPrepStatus(ctx: Ctx, input: z.input<typeof PrepStatusIn
     requireModule(edition, 'departments');
     const updated = await tx
       .update(orderLines)
-      .set({ prepStatus: data.status, updatedAt: new Date() })
+      // «Pronta» (anche di nuovo, cioè «Richiama») segna l'ora della chiamata; tornando indietro si toglie.
+      .set({ prepStatus: data.status, updatedAt: new Date(), ...(data.status === 'ready' ? { readyAt: new Date() } : data.status === 'delivered' ? {} : { readyAt: null }) })
       .where(and(eq(orderLines.orderId, order.id), eq(orderLines.department, data.department), isNotNull(orderLines.prepStatus)))
       .returning({ id: orderLines.id });
     if (!updated.length) throw new DomainError('NOT_FOUND', { message: 'Questa comanda non è del reparto.' });
@@ -100,30 +135,37 @@ export async function setPrepStatus(ctx: Ctx, input: z.input<typeof PrepStatusIn
   });
 }
 
-export type ReadyEntry = { number: number; department: string };
+export type ReadyEntry = { number: number; department: string; calledAt: string };
+export type ReadyData = { title: string; ready: ReadyEntry[]; sound: boolean; voice: boolean; reload: string[] };
 
 /**
- * Numeri pronti per lo schermo pubblico (§12.2): solo numeri e reparti, nessun dato personale.
- * Esiste solo con il modulo `departments` e l'impostazione "Schermo Pronti" accesa.
+ * Numeri chiamati per lo schermo pubblico (§12.2): solo numeri, reparti e ora della chiamata, nessun
+ * dato personale. Esiste solo con il modulo `departments` e l'impostazione "Schermo Pronti" accesa.
+ * `reload` sono gli schermi TV a cui l'admin ha chiesto di ricaricarsi (id casuali, non dicono nulla).
  */
-export async function readyNumbers(slug: string, now = new Date()): Promise<{ title: string; ready: ReadyEntry[] } | null> {
-  const [edition] = await getDb().select().from(editions).where(eq(editions.slug, slug));
+export async function readyNumbers(slug: string, now = new Date()): Promise<ReadyData | null> {
+  const [edition] = await getDb().select(editionCols).from(editions).where(eq(editions.slug, slug));
   if (!edition || !edition.enabledModules.includes('departments')) return null;
-  if (!(moduleSettings('departments', edition.moduleSettings) as { readyScreen?: boolean }).readyScreen) return null;
-  const rows = await getDb()
-    .select({ number: cashSales.number, department: orderLines.department })
-    .from(orderLines)
-    .innerJoin(ordersV2, eq(ordersV2.id, orderLines.orderId))
-    .innerJoin(cashSales, eq(cashSales.orderId, ordersV2.id))
-    .where(and(eq(ordersV2.editionId, edition.id), inArray(ordersV2.status, ['paid', 'partially_refunded']), eq(orderLines.prepStatus, 'ready'), isNotNull(cashSales.number), gt(orderLines.updatedAt, new Date(now.getTime() - READY_WINDOW_MS))))
-    .orderBy(asc(orderLines.updatedAt));
-  const seen = new Set<string>();
-  const ready: ReadyEntry[] = [];
+  const settings = departmentSettings(edition.moduleSettings);
+  if (!settings.readyScreen) return null;
+  const [rows, reload] = await Promise.all([
+    getDb()
+      .select({ number: cashSales.number, department: orderLines.department, readyAt: orderLines.readyAt })
+      .from(orderLines)
+      .innerJoin(ordersV2, eq(ordersV2.id, orderLines.orderId))
+      .innerJoin(cashSales, eq(cashSales.orderId, ordersV2.id))
+      .where(and(eq(ordersV2.editionId, edition.id), inArray(ordersV2.status, ['paid', 'partially_refunded']), eq(orderLines.prepStatus, 'ready'), isNotNull(cashSales.number), gt(orderLines.readyAt, new Date(now.getTime() - READY_WINDOW_MS))))
+      .orderBy(asc(orderLines.readyAt)),
+    getDb()
+      .select({ id: screenHeartbeats.id })
+      .from(screenHeartbeats)
+      .where(and(eq(screenHeartbeats.editionId, edition.id), eq(screenHeartbeats.kind, 'pronti'), isNotNull(screenHeartbeats.reloadRequestedAt))),
+  ]);
+  const byKey = new Map<string, ReadyEntry>();
   for (const r of rows) {
-    const key = `${r.number}|${r.department}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    ready.push({ number: r.number!, department: r.department ?? '' });
+    // Più righe dello stesso ordine: vale la chiamata più recente.
+    byKey.set(`${r.number}|${r.department}`, { number: r.number!, department: r.department ?? '', calledAt: r.readyAt!.toISOString() });
   }
-  return { title: edition.title, ready };
+  const ready = [...byKey.values()].sort((a, b) => a.calledAt.localeCompare(b.calledAt));
+  return { title: edition.title, ready, sound: settings.callSound, voice: settings.callVoice, reload: reload.map((r) => r.id) };
 }

@@ -10,6 +10,7 @@ import { DevicesTab } from './DevicesTab';
 import { PrintersTab } from './PrintersTab';
 import { RegisterProductsTab } from './RegisterProductsTab';
 import { RegistersTab } from './RegistersTab';
+import { ScreensTab } from './ScreensTab';
 import { ReportTab } from './ReportTab';
 import { SessionsTab } from './SessionsTab';
 import type { CashAdminData } from './types';
@@ -52,6 +53,7 @@ export function CashAdminClient({ data, initialTab }: { data: CashAdminData; ini
           { value: 'casse', label: 'Casse', count: data.registers.length, content: <RegistersTab data={data} /> },
           { value: 'prodotti', label: 'Prodotti per cassa', content: <RegisterProductsTab data={data} /> },
           { value: 'reparti', label: 'Reparti', content: <DepartmentsTab data={data} /> },
+          { value: 'schermi', label: 'Schermi', content: data.can.edit ? <ScreensTab data={data} /> : denied },
           { value: 'stampanti', label: 'Stampanti', content: <PrintersTab data={data} /> },
           { value: 'turni', label: 'Turni', content: data.sessions ? <SessionsTab data={data} /> : denied },
           { value: 'dispositivi', label: 'Dispositivi', content: data.devices ? <DevicesTab data={data} /> : denied },

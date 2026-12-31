@@ -100,6 +100,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'cash.register_disabled': 'Cassa spenta',
   'cash.numbering_reset': 'Numerazione della cassa ripartita',
   'cash.session_opened': 'Turno di cassa aperto',
+  'cash.screen_reload': 'Chiesto di ricaricare uno schermo dell’eliminacode',
+  'cash.screen_forgotten': 'Tolto uno schermo dall’eliminacode',
   'cash.session_closed': 'Turno di cassa chiuso (chiusura Z)',
   'cash.session_float_corrected': 'Fondo cassa corretto',
   'cash.sale_voided': 'Contributo annullato in cassa',

@@ -120,6 +120,8 @@ export const orderLines = pgTable(
     totalCents: integer('total_cents').notNull(),
     department: text('department'),
     prepStatus: text('prep_status'),
+    /** Quando lo stand ha chiamato il numero (colonna «Pronte»); «Richiama» lo aggiorna. */
+    readyAt: timestamp('ready_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [

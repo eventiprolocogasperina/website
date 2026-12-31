@@ -17,6 +17,7 @@ export type DomainEvent =
   | { type: 'payment.failed'; orderId: string; code: string; edition: string; amountCents: number; method: string }
   | { type: 'payment.amount_mismatch'; orderId: string; code: string; edition: string; paidCents: number; totalCents: number }
   | { type: 'cash.session_closed'; sessionId: string; edition: string; registerName: string; zReportNumber: number; expectedCashCents: number; countedCashCents: number; differenceCents: number }
+  | { type: 'cash.screen_silent'; edition: string; kind: 'cassa' | 'reparto' | 'pronti'; label: string; minutes: number }
   | { type: 'membership.fee_paid'; feeId: string; code: string; totalCents: number; application: boolean }
   | { type: 'membership.cash_application'; code: string; totalCents: number }
   | { type: 'ticket.checked_in'; ticketId: string; checkinListId: string; edition: string }

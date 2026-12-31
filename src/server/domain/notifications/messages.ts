@@ -85,3 +85,13 @@ export function zReportMessage(p: {
       : `\n⚠️ <b>I conti non tornano</b>: attesi ${formatMoney(p.expectedCashCents)}, contati ${formatMoney(p.countedCashCents)} (${sign}${formatMoney(Math.abs(p.differenceCents))}).`;
   return head + body + cash;
 }
+
+const SCREEN_KINDS: Record<string, string> = { cassa: 'La cassa', reparto: 'Il tablet del reparto', pronti: 'Lo schermo Pronti' };
+
+/** Uno schermo dell'eliminacode non dà segni di vita mentre una cassa è aperta. */
+export function screenSilentMessage(p: { edition: string; kind: string; label: string; minutes: number }): string {
+  return (
+    `📺 <b>${SCREEN_KINDS[p.kind] ?? 'Uno schermo'} non risponde</b> · ${escapeHtml(p.label)} (${escapeHtml(p.edition)})\n` +
+    `Nessun segnale da ${p.minutes} minuti. Controlla rete e alimentazione, oppure premi Ricarica in Admin › Cassa › Schermi.`
+  );
+}
