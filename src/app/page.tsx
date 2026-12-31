@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { getAllNews } from '@/lib/data/news';
 import { loadEventCards } from '@/server/public/event-cards';
 import { EventCardV3, NewsCardV3, V3Page } from '@/components/site/ui';
+import { Capodanno2027 } from '@/components/site/Capodanno2027';
 
 export const metadata: Metadata = {
   title: 'Pro Loco Gasperina APS — Cultura, Tradizioni e Turismo a Gasperina',
@@ -19,6 +20,7 @@ export default async function HomePage() {
 
   return (
     <V3Page>
+      <Capodanno2027 />
       <section className="home-hero">
         <span className="eyebrow">Gasperina · Calabria · dal 1995</span>
         <h1 className="h1">
