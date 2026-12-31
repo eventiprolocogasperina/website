@@ -9,6 +9,8 @@ import WhatsAppWidget from "@/components/ui/WhatsAppWidget";
 import { getPublicNav } from "@/server/domain/site/navigation";
 import { getSiteNotice } from "@/server/domain/site/notice";
 import { SiteNoticeBar } from "@/components/layout/SiteNoticeBar";
+import { getSplash } from "@/server/domain/site/splash";
+import { SchermataAperturaGate } from "@/components/site/SchermataApertura";
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://prolocogasperina.it'),
@@ -45,7 +47,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   // Menu configurabile solo con il flag public_v2 (null = menu di sempre).
-  const [nav, notice] = await Promise.all([getPublicNav(), getSiteNotice()]);
+  const [nav, notice, splash] = await Promise.all([getPublicNav(), getSiteNotice(), getSplash()]);
   return (
     <html lang="it" suppressHydrationWarning>
       <head>
@@ -69,6 +71,7 @@ export default async function RootLayout({
           <main>{children}</main>
           <Footer />
           <WhatsAppWidget />
+          <SchermataAperturaGate splash={splash} />
         </ThemeProvider>
       </body>
     </html>

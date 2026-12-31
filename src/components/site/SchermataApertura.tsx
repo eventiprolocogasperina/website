@@ -1,37 +1,57 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hideSplashOn, isSplashActive, SPLASH_PREVIEW_PARAM, type SplashScreen } from '@/lib/public/splash';
+import { v3Fonts } from './fonts';
 
 /**
- * Schermata di Capodanno in homepage: fuochi d'artificio che formano "2027" e un augurio.
- * Compare solo il 1° gennaio 2027 (ora di Roma), una volta per sessione del browser, dura
- * 15 secondi e si chiude con il pulsante, con Esc o con "Entra nel sito".
- * Anteprima in qualunque giorno: /?capodanno=anteprima
- * La data si controlla nel browser, così la cache delle pagine pubbliche non conta.
+ * Schermata d'apertura a tutto schermo (Admin › Sito › Schermata d'apertura): fuochi d'artificio che
+ * formano il titolo, riga sopra, sottotitolo e pulsante. Si chiude da sola dopo `seconds`, oppure con
+ * Chiudi, il pulsante o Esc. Il periodo si controlla nel browser, così la cache delle pagine non conta.
+ * Anteprima della schermata salvata in qualunque momento: /?schermata=anteprima
  */
-
-const GIORNO = '2027-01-01';
-const DURATA_MS = 15_000;
-const CHIAVE_SESSIONE = 'pl-capodanno-2027';
-const TESTO = '2027';
 
 const ORO = ['#EDAF42', '#F8DFA9', '#FFD37A', '#FFF4DC', '#F5C25E'];
 const FESTA = ['#EDAF42', '#FFF4DC', '#7FB2F0', '#FF7A6B', '#B9F27C', '#F8DFA9', '#E59BFF'];
 
-function oggiARoma(): string {
-  const parti = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
-  const v = (t: string) => parti.find((p) => p.type === t)?.value ?? '';
-  return `${v('year')}-${v('month')}-${v('day')}`;
-}
+const chiaveSessione = (s: SplashScreen) => `pl-schermata:${s.from}:${s.title}`;
+let giaVistaInQuestaVisita = false;
 
-function daMostrare(): boolean {
-  try {
-    if (new URLSearchParams(window.location.search).get('capodanno') === 'anteprima') return true;
-    if (oggiARoma() !== GIORNO) return false;
-    return sessionStorage.getItem(CHIAVE_SESSIONE) !== '1';
-  } catch {
-    return false;
-  }
+/** Va messa nel layout: decide se e quando mostrare la schermata salvata. */
+export function SchermataAperturaGate({ splash }: { splash: SplashScreen | null }) {
+  const pathname = usePathname();
+  const [aperta, setAperta] = useState(false);
+
+  useEffect(() => {
+    if (!splash || giaVistaInQuestaVisita || hideSplashOn(pathname)) return;
+    const t = window.setTimeout(() => {
+      try {
+        const anteprima = new URLSearchParams(window.location.search).get(SPLASH_PREVIEW_PARAM) === 'anteprima';
+        if (!anteprima) {
+          if (splash.pages === 'home' && pathname !== '/') return;
+          if (!isSplashActive(splash)) return;
+          if (!splash.everyVisit && sessionStorage.getItem(chiaveSessione(splash)) === '1') return;
+        }
+        giaVistaInQuestaVisita = true;
+        setAperta(true);
+      } catch {
+        /* niente schermata */
+      }
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [splash, pathname]);
+
+  if (!aperta || !splash) return null;
+  return (
+    <SchermataApertura
+      splash={splash}
+      onClose={() => {
+        try { sessionStorage.setItem(chiaveSessione(splash), '1'); } catch { /* niente */ }
+        setAperta(false);
+      }}
+    />
+  );
 }
 
 type Scintilla = {
@@ -44,23 +64,27 @@ type Razzo = { x: number; y: number; sx: number; sy: number; ex: number; ey: num
 const casuale = (a: number, b: number) => a + Math.random() * (b - a);
 const scegli = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
 
-/** Punti di ogni cifra di "2027", campionati da un canvas fuori schermo. */
-function puntiDelNumero(L: number, H: number, font: string, mobile: boolean) {
-  const size = Math.min(L * (mobile ? 0.4 : 0.3), H * 0.36, 340);
+/** Punti di ogni lettera del titolo, campionati da un canvas fuori schermo. */
+function puntiDelTitolo(testo: string, L: number, H: number, font: string, mobile: boolean) {
+  const lettere = [...testo.toUpperCase()];
   const off = document.createElement('canvas');
+  const c = off.getContext('2d', { willReadFrequently: true })!;
+  c.font = `400 100px ${font}`;
+  const largo100 = lettere.reduce((a, ch) => a + c.measureText(ch).width, 0) * 1.04;
+  // Il titolo occupa al massimo l'84% della larghezza (un "2027" sul telefono, "Buon Natale" sul computer).
+  const size = Math.min((L * (mobile ? 0.84 : 0.7) * 100) / largo100, H * 0.36, 340);
   off.width = Math.ceil(L);
   off.height = Math.ceil(size * 1.3);
-  const c = off.getContext('2d', { willReadFrequently: true })!;
   c.font = `400 ${size}px ${font}`;
   c.textBaseline = 'middle';
   const spazio = size * 0.04;
-  const larghezze = [...TESTO].map((ch) => c.measureText(ch).width);
-  const totale = larghezze.reduce((a, b) => a + b, 0) + spazio * (TESTO.length - 1);
+  const larghezze = lettere.map((ch) => c.measureText(ch).width);
+  const totale = larghezze.reduce((a, b) => a + b, 0) + spazio * (lettere.length - 1);
   const cy = H * 0.44;
   const passo = Math.max(3, Math.round(size / (mobile ? 28 : 46)));
   let x = (L - totale) / 2;
   const cifre: { cx: number; cy: number; punti: { x: number; y: number }[] }[] = [];
-  [...TESTO].forEach((ch, i) => {
+  lettere.forEach((ch, i) => {
     c.clearRect(0, 0, off.width, off.height);
     c.fillStyle = '#fff';
     c.fillText(ch, x, off.height / 2);
@@ -71,46 +95,50 @@ function puntiDelNumero(L: number, H: number, font: string, mobile: boolean) {
         if (dati[(py * off.width + px) * 4 + 3] > 128) punti.push({ x: px + casuale(-0.6, 0.6), y: cy - off.height / 2 + py + casuale(-0.6, 0.6) });
       }
     }
-    cifre.push({ cx: x + larghezze[i] / 2, cy, punti });
+    if (punti.length) cifre.push({ cx: x + larghezze[i] / 2, cy, punti }); // gli spazi non hanno razzo
     x += larghezze[i] + spazio;
   });
   return { cifre, size, cy, punto: passo * 0.42 };
 }
 
-export function Capodanno2027() {
-  const [aperta, setAperta] = useState(false);
+/** La schermata vera e propria. In admin si usa anche per l'anteprima della bozza. */
+export function SchermataApertura({ splash, onClose }: { splash: SplashScreen; onClose: () => void }) {
   const [uscita, setUscita] = useState(false);
   const [posizioni, setPosizioni] = useState<{ sopra: number; sotto: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fontRef = useRef<HTMLSpanElement>(null);
   const chiudiRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    const t = window.setTimeout(() => { if (daMostrare()) setAperta(true); }, 250);
-    return () => window.clearTimeout(t);
-  }, []);
+  const chiusa = useRef(false);
+  const durata = splash.seconds * 1000;
+  const fuochi = splash.effect === 'fuochi';
 
   const chiudi = useCallback(() => {
-    try { sessionStorage.setItem(CHIAVE_SESSIONE, '1'); } catch { /* niente */ }
+    if (chiusa.current) return;
+    chiusa.current = true;
     setUscita(true);
-    window.setTimeout(() => setAperta(false), 600);
-  }, []);
+    window.setTimeout(onClose, 600);
+  }, [onClose]);
+
+  const entra = useCallback(() => {
+    chiudi();
+    if (splash.buttonHref && splash.buttonHref !== window.location.pathname) window.location.assign(splash.buttonHref);
+  }, [chiudi, splash.buttonHref]);
 
   // Durata, tasto Esc, scroll bloccato sotto la schermata.
   useEffect(() => {
-    if (!aperta) return;
-    const t = window.setTimeout(chiudi, DURATA_MS);
+    const t = window.setTimeout(chiudi, durata);
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') chiudi(); };
     window.addEventListener('keydown', esc);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     chiudiRef.current?.focus({ preventScroll: true });
     return () => { window.clearTimeout(t); window.removeEventListener('keydown', esc); document.body.style.overflow = overflow; };
-  }, [aperta, chiudi]);
+  }, [durata, chiudi]);
 
   // Animazione.
   useEffect(() => {
-    if (!aperta) return;
+    if (!fuochi) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d')!;
@@ -129,7 +157,7 @@ export function Capodanno2027() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const mobile = L < 700;
       const font = fontRef.current ? getComputedStyle(fontRef.current).fontFamily : 'Impact, sans-serif';
-      const { cifre, size, cy, punto } = puntiDelNumero(L, H, font, mobile);
+      const { cifre, size, cy, punto } = puntiDelTitolo(splash.title, L, H, font, mobile);
       setPosizioni({ sopra: cy - size * 0.6 - 56, sotto: cy + size * 0.58 });
 
       const scintille: Scintilla[] = [];
@@ -140,8 +168,9 @@ export function Capodanno2027() {
       if (ridotto) {
         cifre.forEach((d) => d.punti.forEach((p) => scintille.push({ x: p.x, y: p.y, vx: 0, vy: 0, tx: p.x, ty: p.y, colore: scegli(ORO), r: punto * casuale(0.8, 1.15), nata: 0, vita: Infinity, forma: true, fase: Math.random() * 6 })));
       } else {
+        const passoRazzi = Math.min(420, 1700 / Math.max(1, cifre.length));
         cifre.forEach((d, i) => {
-          razzi.push({ x: 0, y: 0, sx: d.cx + casuale(-L * 0.08, L * 0.08), sy: H + 10, ex: d.cx, ey: d.cy, partenza: 250 + i * 420, durata: 900, cifra: i, esploso: false, colore: '#FFE9B8' });
+          razzi.push({ x: 0, y: 0, sx: d.cx + casuale(-L * 0.08, L * 0.08), sy: H + 10, ex: d.cx, ey: d.cy, partenza: 250 + i * passoRazzi, durata: 900, cifra: i, esploso: false, colore: '#FFE9B8' });
         });
       }
       let prossimoFuoco = 3200;
@@ -186,7 +215,7 @@ export function Capodanno2027() {
         }
 
         // Fuochi di contorno, dopo che il numero si è formato.
-        if (!ridotto && t > prossimoFuoco && t < DURATA_MS - 1200) {
+        if (!ridotto && t > prossimoFuoco && t < durata - 1200) {
           // Ai lati del numero sul computer; sopra o sotto sul telefono, per non coprire le scritte.
           const [fx, fy] = mobile
             ? [L * casuale(0.15, 0.85), H * (Math.random() < 0.5 ? casuale(0.06, 0.14) : casuale(0.74, 0.88))]
@@ -225,24 +254,28 @@ export function Capodanno2027() {
     };
     avvia();
     return () => { attivo = false; cancelAnimationFrame(raf); };
-  }, [aperta]);
-
-  if (!aperta) return null;
+  }, [fuochi, durata, splash.title]);
 
   return (
-    <div className={`ny27${uscita ? ' ny27-esce' : ''}`} role="dialog" aria-modal="true" aria-labelledby="ny27-titolo">
-      <canvas ref={canvasRef} className="ny27-cielo" aria-hidden="true" />
-      <span ref={fontRef} className="ny27-font" aria-hidden="true">2027</span>
-      <button ref={chiudiRef} type="button" className="ny27-chiudi" onClick={chiudi} aria-label="Chiudi gli auguri">
-        Chiudi <span aria-hidden="true">✕</span>
-      </button>
-      <p className="ny27-occhiello" style={posizioni ? { top: posizioni.sopra } : undefined}>Pro Loco Gasperina vi augura buon anno</p>
-      <h2 id="ny27-titolo" className="ny27-sr">Buon 2027</h2>
-      <div className="ny27-testo" style={posizioni ? { top: posizioni.sotto } : undefined}>
-        <p className="ny27-sotto">A un anno pieno di nuove emozioni</p>
-        <button type="button" className="ny27-entra" onClick={chiudi}>Entra nel sito</button>
+    <div className={`v3 ${v3Fonts}`}>
+      <div className={`sa${uscita ? ' sa-esce' : ''}${fuochi ? '' : ' sa-semplice'}`} role="dialog" aria-modal="true" aria-labelledby="sa-titolo">
+        {fuochi && <canvas ref={canvasRef} className="sa-cielo" aria-hidden="true" />}
+        <span ref={fontRef} className="sa-font" aria-hidden="true">A</span>
+        <button ref={chiudiRef} type="button" className="sa-chiudi" onClick={chiudi}>
+          Chiudi <span aria-hidden="true">✕</span>
+        </button>
+        {splash.eyebrow && (
+          <p className="sa-occhiello" style={posizioni ? { top: posizioni.sopra } : undefined}>
+            {splash.eyebrow}
+          </p>
+        )}
+        <h2 id="sa-titolo" className={fuochi ? 'sa-sr' : 'sa-titolo'}>{splash.title}</h2>
+        <div className="sa-testo" style={posizioni ? { top: posizioni.sotto } : undefined}>
+          {splash.subtitle && <p className="sa-sotto">{splash.subtitle}</p>}
+          <button type="button" className="sa-entra" onClick={entra}>{splash.buttonLabel}</button>
+        </div>
+        <div className="sa-barra" aria-hidden="true"><span style={{ animationDuration: `${splash.seconds}s` }} /></div>
       </div>
-      <div className="ny27-barra" aria-hidden="true"><span /></div>
     </div>
   );
 }
