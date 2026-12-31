@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { applyMembershipAction } from '@/server/public/soci-actions';
+import { applyMembershipAction, taxCodeAction } from '@/server/public/soci-actions';
 import { PageHero, V3Page } from '@/components/site/ui';
 
 interface FormData {
@@ -27,6 +27,7 @@ interface FormData {
   statuto: boolean;
   privacy: boolean;
   genitoreNome: string;
+  sesso: '' | 'M' | 'F';
   genitoreEmail: string;
 }
 
@@ -44,7 +45,7 @@ const initialForm: FormData = {
   tipoSocio: 'ordinario', quotaSostenitore: '',
   tesseraCartacea: false, pagamento: 'online',
   statuto: false, privacy: false,
-  genitoreNome: '', genitoreEmail: '',
+  genitoreNome: '', genitoreEmail: '', sesso: '',
 };
 
 export default function IscrivitiPage() {
@@ -57,6 +58,29 @@ export default function IscrivitiPage() {
 
   const handleChange = (field: keyof FormData) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(f => ({ ...f, [field]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+
+  // Codice fiscale calcolato dai dati anagrafici: si compila da solo se il campo è vuoto (o era già
+  // calcolato) e resta modificabile, perché per le omocodie il codice vero può essere diverso.
+  const [cfAuto, setCfAuto] = useState('');
+  const [cfNote, setCfNote] = useState('');
+  const calcolaCf = async (force: boolean) => {
+    if (!form.sesso || !form.nome.trim() || !form.cognome.trim() || !form.luogoNascita.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.dataNascita)) {
+      if (force) setCfNote('Per calcolarlo servono nome, cognome, sesso, luogo e data di nascita.');
+      return;
+    }
+    if (!force && form.codiceFiscale && form.codiceFiscale !== cfAuto) return;
+    const res = await taxCodeAction({ firstName: form.nome, lastName: form.cognome, birthDate: form.dataNascita, birthPlace: form.luogoNascita, birthProvince: form.provNascita, sex: form.sesso });
+    if (res.ok) {
+      setForm((f) => ({ ...f, codiceFiscale: res.data.code }));
+      setCfAuto(res.data.code);
+      setCfNote('Calcolato dai tuoi dati: controlla che sia uguale a quello della tessera sanitaria.');
+    } else if (force) setCfNote(res.error);
+  };
+  useEffect(() => {
+    const t = setTimeout(() => void calcolaCf(false), 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ricalcola solo quando cambiano i dati anagrafici
+  }, [form.nome, form.cognome, form.sesso, form.luogoNascita, form.provNascita, form.dataNascita]);
 
   const validate = () => {
     const e: Record<string, string> = {};
@@ -150,6 +174,13 @@ export default function IscrivitiPage() {
                 <label>Luogo di nascita *<input value={form.luogoNascita} onChange={handleChange('luogoNascita')} />{err("luogoNascita")}</label>
                 <label>Provincia<input value={form.provNascita} onChange={handleChange('provNascita')} placeholder="CZ" /></label>
                 <label>Data di nascita *<input type="date" value={form.dataNascita} onChange={handleChange('dataNascita')} autoComplete="bday" />{err("dataNascita")}</label>
+                <label>Sesso (per il codice fiscale)
+                  <select value={form.sesso} onChange={e => setForm(f => ({ ...f, sesso: e.target.value as FormData['sesso'] }))}>
+                    <option value="">—</option>
+                    <option value="F">Femmina</option>
+                    <option value="M">Maschio</option>
+                  </select>
+                </label>
               </fieldset>
 
               {isMinor(form.dataNascita) && (
@@ -174,7 +205,12 @@ export default function IscrivitiPage() {
 
               <fieldset>
                 <legend>Contatti</legend>
-                <label>Codice fiscale *<input value={form.codiceFiscale} onChange={handleChange('codiceFiscale')} />{err("codiceFiscale")}</label>
+                <label>Codice fiscale *<input value={form.codiceFiscale} onChange={handleChange('codiceFiscale')} style={{ textTransform: 'uppercase' }} />{err("codiceFiscale")}
+                  <span className="muted" style={{ fontSize: 13, fontWeight: 400 }}>
+                    {cfNote || 'Si calcola dai dati anagrafici, oppure scrivilo tu.'}{' '}
+                    <button type="button" onClick={() => void calcolaCf(true)} style={{ background: 'none', border: 0, padding: 0, color: 'var(--blue)', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Calcola</button>
+                  </span>
+                </label>
                 <label>Cellulare *<input type="tel" value={form.cellulare} onChange={handleChange('cellulare')} autoComplete="tel" />{err("cellulare")}</label>
                 <label className="full">Email *<input type="email" value={form.email} onChange={handleChange('email')} autoComplete="email" />{err("email")}</label>
               </fieldset>

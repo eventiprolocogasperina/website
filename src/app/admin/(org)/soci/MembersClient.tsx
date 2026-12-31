@@ -8,6 +8,7 @@ import { formatDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { FEE_METHOD_LABELS, FEE_STATUS_LABELS, MEMBER_STATUS_LABELS, type MemberStatus } from '@/lib/soci/rules';
 import type { MemberRow } from '@/server/domain/soci';
+import { taxCodeAction } from '@/server/public/soci-actions';
 import { addMemberAction, admitMemberAction, setReapplyAction, endMembershipAction, recordFeeAction, refundFeeAction, rejectMemberAction, resendLinkAction, updateMemberAction } from './actions';
 
 const TONES: Record<MemberStatus, BadgeTone> = { awaiting_payment: 'warning', applied: 'info', admitted: 'success', rejected: 'neutral', withdrawn: 'neutral', excluded: 'danger' };
@@ -51,6 +52,15 @@ const toPerson = (r: MemberRow): Person => ({
 });
 
 function PersonFields({ value, onChange }: { value: Person; onChange: (p: Person) => void }) {
+  const [sex, setSex] = useState<'' | 'M' | 'F'>('');
+  const [cfNote, setCfNote] = useState('');
+  const calcola = async () => {
+    if (!sex) return setCfNote('Scegli il sesso.');
+    const res = await taxCodeAction({ firstName: value.firstName, lastName: value.lastName, birthDate: value.birthDate, birthPlace: value.birthPlace, birthProvince: value.birthProvince, sex });
+    if (!res.ok) return setCfNote(res.error);
+    onChange({ ...value, taxCode: res.data.code });
+    setCfNote(res.data.code === value.taxCode ? 'Coincide con quello calcolato.' : 'Calcolato: per le omocodie può essere diverso, confrontalo con la tessera sanitaria.');
+  };
   const f = (k: keyof Person, label: string, opts: { type?: string; required?: boolean } = {}) => (
     <Field label={label} required={opts.required}>
       <Input type={opts.type ?? 'text'} value={String(value[k])} onChange={(e) => onChange({ ...value, [k]: e.target.value })} />
@@ -63,7 +73,16 @@ function PersonFields({ value, onChange }: { value: Person; onChange: (p: Person
       {f('birthPlace', 'Luogo di nascita', { required: true })}
       {f('birthProvince', 'Provincia di nascita')}
       {f('birthDate', 'Data di nascita', { type: 'date', required: true })}
-      {f('taxCode', 'Codice fiscale', { required: true })}
+      <Field label="Sesso (per calcolare il codice fiscale)">
+        <Select value={sex} onValueChange={(v) => setSex(v as 'M' | 'F')} placeholder="—" options={[{ value: 'F', label: 'Femmina' }, { value: 'M', label: 'Maschio' }]} />
+      </Field>
+      <div>
+        {f('taxCode', 'Codice fiscale', { required: true })}
+        <p className="mt-1 text-label text-muted">
+          {cfNote}{' '}
+          <button type="button" className="font-semibold text-primary underline" onClick={() => void calcola()}>Calcola dai dati</button>
+        </p>
+      </div>
       {f('address', 'Indirizzo', { required: true })}
       {f('streetNumber', 'Civico')}
       {f('city', 'Comune', { required: true })}
