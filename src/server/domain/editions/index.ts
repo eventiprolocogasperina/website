@@ -14,6 +14,8 @@ import { DomainError } from '@/server/domain/errors';
 import { publish, type DomainEvent } from '@/server/domain/events';
 import '@/server/domain/pages/handlers';
 import { assertClosingComplete } from './closing';
+import { forgetEditionScreens } from '@/server/domain/cash/screens';
+import { screensOff } from '@/lib/cash/screens';
 import { bumpYear, prepareCopiedBlocks, remapIds, shiftInstant, shiftSession, weekdayPreservingShift } from './duplicate';
 import { isReadOnly, transitionFor } from './lifecycle';
 import { opensSales, readSetupState, SETUP_SETTINGS_KEY } from '@/lib/edition-setup';
@@ -427,6 +429,8 @@ export async function changeEditionStatus(ctx: Ctx, slug: string, input: z.input
         ...(data.to === 'archived' ? { archivedAt: now } : {}),
       })
       .where(eq(editions.id, before.id));
+    // Edizione conclusa: cassa, tablet e TV si scollegano e spariscono da Cassa › Schermi.
+    if (screensOff(data.to)) await forgetEditionScreens(tx, before.id);
     await audit(tx, ctx, 'edition.status_changed', { entityType: 'edition', entityId: before.id, edition: slug, before: { status: before.status }, after: { status: data.to }, reason: data.reason ?? null });
     return { type: `edition.${data.to}`, editionId: before.id, edition: slug, from: before.status, automatic: false } as DomainEvent;
   });

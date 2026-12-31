@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { editionBySlug } from '@/server/domain/cash/departments';
-import { HeartbeatInput, recordHeartbeat, watchSilentScreens } from '@/server/domain/cash/screens';
+import { HeartbeatInput, recordHeartbeat, screensOff, watchSilentScreens } from '@/server/domain/cash/screens';
 import { DomainError } from '@/server/domain/errors';
 import { cassaAccess, errorResponse, noStore, readJson } from '../_lib';
 
@@ -17,6 +17,8 @@ export async function POST(request: Request) {
     const input = HeartbeatInput.parse(await readJson(request));
     if (input.kind === 'pronti') throw new DomainError('VALIDATION', { message: 'Il TV usa il suo indirizzo.' });
     const e = await editionBySlug(edition);
+    // Edizione conclusa: lo schermo si scollega e non compare più nell'admin.
+    if (screensOff(e.status)) return NextResponse.json({ reload: false, closed: true }, { headers: noStore });
     const result = await recordHeartbeat(e.id, input);
     await watchSilentScreens(e.id, e.slug);
     return NextResponse.json(result, { headers: noStore });

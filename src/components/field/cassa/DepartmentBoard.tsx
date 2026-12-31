@@ -7,6 +7,7 @@ import { FieldGate, type FieldSession } from '@/components/field/FieldGate';
 import { CassaError, cassaFetch } from '@/lib/cash/types';
 import { makeApi } from './api';
 import { Shell } from './CassaApp';
+import { ScreenClosed } from './ScreenClosed';
 import { screenId, useHeartbeat } from './useHeartbeat';
 
 export type Status = 'pending' | 'preparing' | 'ready' | 'delivered';
@@ -55,6 +56,7 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [error, setError] = useState<{ message: string; forbidden: boolean } | null>(null);
   const [online, setOnline] = useState(true);
+  const [closed, setClosed] = useState(false);
   const [id] = useState(() => (typeof window === 'undefined' ? null : screenId(`reparto:${session.device?.edition ?? adminEdition}:${department}`)));
   const mountedAt = useRef(0);
   useEffect(() => {
@@ -63,7 +65,9 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
 
   const load = useCallback(async () => {
     try {
-      setTickets((await cassaFetch<{ tickets: Ticket[] }>(api('reparto', { reparto: department }))).tickets);
+      const body = await cassaFetch<{ tickets: Ticket[]; closed?: boolean }>(api('reparto', { reparto: department }));
+      if (body.closed) return setClosed(true);
+      setTickets(body.tickets);
       setError(null);
     } catch (e) {
       const err = e as CassaError;
@@ -85,19 +89,26 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
   const { waiting, lastCalled } = queueStats(tickets);
 
   useHeartbeat({
-    url: api('schermi'),
+    url: closed ? null : api('schermi'),
     id,
     kind: 'reparto',
     label: session.device ? `${department} · ${session.device.name}` : `${department} · da computer`,
     state: { department, waiting, lastCalled },
     important: `${online}|${tickets !== null}|${lastCalled}`,
     onReload: () => location.reload(),
+    onClosed: () => setClosed(true),
   });
 
   useEffect(() => {
+    if (closed) return;
     load();
     if (typeof EventSource === 'undefined') return;
     const es = new EventSource(api('stream', { reparto: department, ...(id ? { schermo: id } : {}) }));
+    // Edizione conclusa: il flusso non si riapre più.
+    es.addEventListener('closed', () => {
+      es.close();
+      setClosed(true);
+    });
     es.addEventListener('reload', () => {
       if (Date.now() - mountedAt.current > RELOAD_GRACE_MS) location.reload();
     });
@@ -109,7 +120,7 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
       }
     });
     return () => es.close();
-  }, [api, department, load, id]);
+  }, [api, department, load, id, closed]);
 
   if (!session.device && !adminEdition) {
     return (
@@ -118,6 +129,7 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
       </Shell>
     );
   }
+  if (closed) return <ScreenClosed what={`Il tablet del reparto ${department} è scollegato`} />;
   if (error?.forbidden) return <Shell><ForbiddenState /></Shell>;
   if (error && !tickets) return <Shell><ErrorState message={error.message} onRetry={load} /></Shell>;
 

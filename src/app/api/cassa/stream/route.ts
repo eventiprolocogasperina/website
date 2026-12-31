@@ -1,5 +1,6 @@
 import { getPosCatalog } from '@/server/domain/cash/catalog';
-import { departmentQueue, departmentVersion, editionBySlug } from '@/server/domain/cash/departments';
+import { departmentQueue, departmentVersion, editionBySlug, editionStatus } from '@/server/domain/cash/departments';
+import { screensOff } from '@/lib/cash/screens';
 import { reloadRequested, watchSilentScreens } from '@/server/domain/cash/screens';
 import { log } from '@/server/log';
 import { cassaAccess, catalogFor, wrongRegister } from '../_lib';
@@ -12,6 +13,8 @@ const TICK_MS = 2500;
 const LIFETIME_MS = 50_000;
 /** La cassa guarda se l'admin ha chiesto «Ricarica» ogni 30 secondi, non a ogni giro. */
 const CASSA_RELOAD_EVERY = 12;
+/** Ogni 30 secondi si guarda se l'edizione è stata dichiarata conclusa. */
+const STATUS_EVERY = 12;
 
 /**
  * Aggiornamenti in tempo reale per la cassa (§12.1 punto 4) e lo schermo reparto (§12.2), con SSE.
@@ -20,6 +23,7 @@ const CASSA_RELOAD_EVERY = 12;
  *   ?cassa=<id>      → evento `catalog` quando cambiano scorte o prezzi
  *   ?reparto=<nome>  → evento `tickets` quando cambiano le comande del reparto
  *   &schermo=<id>    → evento `reload` quando l'admin chiede di ricaricare lo schermo (Cassa › Schermi)
+ * Edizione conclusa → evento `closed` e fine del flusso: lo schermo si scollega e non si ricollega.
  * Per il reparto ogni giro legge solo un'«impronta» di una riga; la lista intera solo se è cambiata
  * (traffico verso Neon: prima rileggeva tutta la serata ogni 2,5 secondi).
  */
@@ -52,6 +56,14 @@ export async function GET(request: Request) {
         busy = true;
         try {
           ticks++;
+          if (ticks % STATUS_EVERY === 1) {
+            const status = ticks === 1 && ed ? ed.status : await editionStatus(edition);
+            if (screensOff(status)) {
+              send('closed', {});
+              close();
+              return;
+            }
+          }
           if (registerId) {
             const catalog = catalogFor(ctx, edition, await getPosCatalog(registerId));
             if (catalog.edition.slug !== edition) throw new Error('cassa di un’altra edizione');

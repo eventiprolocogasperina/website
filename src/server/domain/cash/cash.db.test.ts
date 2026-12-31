@@ -1,7 +1,8 @@
 // Cassa su un Postgres vero (npm run test:db): turni, vendite da due telefoni sull'ultima porzione,
 // idempotenza della coda offline, annullo con PIN del responsabile, chiusura Z che quadra col rendiconto.
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
+import { changeEditionStatus } from '@/server/domain/editions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Ctx } from '@/server/auth/context-shared';
 import { hashPassword } from '@/server/auth/password';
@@ -294,6 +295,22 @@ describe.skipIf(!enabled)('cassa sul database', () => {
     await voidSale(owner, { orderId: r.orderId, reason: 'Annullato alla cassa', cashSessionId: s2 });
     expect((await readyNumbers(f.slug))?.ready).not.toContainEqual(expect.objectContaining({ number: r.number, department: 'Griglia' }));
     expect((await departmentQueue(phone2, f.slug, 'Griglia')).some((t) => t.orderId === r.orderId)).toBe(false);
+  });
+
+  it('edizione conclusa: schermi scollegati, le vendite offline fatte prima arrivano lo stesso', async () => {
+    const [open] = await getDb().select({ id: cashSessions.id }).from(cashSessions).where(and(eq(cashSessions.editionId, f.edition.id), isNull(cashSessions.closedAt)));
+    const shift = open?.id ?? (await openSession(phone1, { registerId, openingFloatCents: 0 })).sessionId;
+    await recordHeartbeat(f.edition.id, { id: randomUUID(), kind: 'cassa', label: 'Cassa', boot: true, state: {} });
+    const soldBefore = new Date(Date.now() - 60_000).toISOString() as never;
+    await getDb().update(editions).set({ status: 'live' }).where(eq(editions.id, f.edition.id));
+    await changeEditionStatus(owner, f.slug, { to: 'concluded' });
+    expect(await getDb().select().from(screenHeartbeats).where(eq(screenHeartbeats.editionId, f.edition.id))).toHaveLength(0);
+    expect((await readyNumbers(f.slug))?.closed).toBe(true);
+    // Vendita offline fatta prima della chiusura: arriva. Una vendita nuova no.
+    const late = await sell(phone1, sale({ cashSessionId: shift, offlineAt: soldBefore }));
+    expect(late.created).toBe(true);
+    expect(await errorCode(sell(phone1, sale({ cashSessionId: shift })))).toBe('SALES_CLOSED');
+    expect(await errorCode(sell(phone1, sale({ cashSessionId: shift, offlineAt: new Date(Date.now() + 1000).toISOString() as never })))).toBe('SALES_CLOSED');
   });
 
   it('un’edizione archiviata non apre turni', async () => {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { screenId, useHeartbeat } from './useHeartbeat';
 
 type Entry = { number: number; department: string; calledAt: string };
-type Data = { title: string; ready: Entry[]; sound: boolean; voice: boolean; phrases?: string[]; reload: string[] };
+type Data = { title: string; ready: Entry[]; sound: boolean; voice: boolean; phrases?: string[]; reload: string[]; closed?: boolean };
 
 const REFRESH_MS = 4000;
 /** Il numero appena chiamato resta evidenziato per 12 secondi. */
@@ -162,9 +162,17 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
     if (demo) apply(demo);
   }, [demo, apply]);
 
+  // Edizione conclusa: il TV si scollega (niente più richieste) e lascia spegnere lo schermo.
+  const closed = !!data.closed;
+  useEffect(() => {
+    if (!closed) return;
+    void lock.current?.release().catch(() => {});
+    lock.current = null;
+  }, [closed]);
+
   useEffect(() => {
     const clock = setInterval(() => setNow(new Date()), 15_000);
-    if (demo) return () => clearInterval(clock);
+    if (demo || closed) return () => clearInterval(clock);
     const timer = setInterval(async () => {
       try {
         const res = await fetch(`/api/cassa/pronti/${slug}`, { cache: 'no-store' });
@@ -179,7 +187,7 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
       clearInterval(timer);
       clearInterval(clock);
     };
-  }, [slug, apply, demo]);
+  }, [slug, apply, demo, closed]);
 
   useEffect(() => {
     if (!flashKey) return;
@@ -202,11 +210,11 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
 
   // Il blocco dello schermo cade quando la pagina va in secondo piano: si richiede al ritorno.
   useEffect(() => {
-    if (!started) return;
+    if (!started || closed) return;
     const onVisible = () => document.visibilityState === 'visible' && void requestWakeLock();
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [started, requestWakeLock]);
+  }, [started, closed, requestWakeLock]);
 
   async function start() {
     try {
@@ -230,7 +238,7 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
   }
 
   useHeartbeat({
-    url: tvKey ? `/api/cassa/pronti/${slug}/schermo` : null,
+    url: tvKey && !closed ? `/api/cassa/pronti/${slug}/schermo` : null,
     id,
     kind: 'pronti',
     label: id ? `TV Pronti ${id.slice(0, 4).toUpperCase()}` : 'TV Pronti',
@@ -238,7 +246,18 @@ export function ReadyScreen({ slug, initial, tvKey, demo }: { slug: string; init
     important: `${started}|${audioOn}|${wakeLock}|${current?.number ?? ''}`,
     extra: { key: tvKey },
     onReload: () => location.reload(),
+    onClosed: () => setData((d) => ({ ...d, ready: [], closed: true })),
   });
+
+  if (closed) {
+    return (
+      <div className="ui-root flex min-h-dvh flex-col items-center justify-center gap-6 bg-bg p-6 text-center text-fg">
+        <h1 className="text-[2.5rem] font-black">{data.title}</h1>
+        <p className="text-[4rem] leading-tight font-black">Grazie e arrivederci!</p>
+        <p className="max-w-3xl text-[1.75rem] leading-snug text-muted">Il servizio è terminato. Questo schermo è scollegato e si può spegnere.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="ui-root flex min-h-dvh flex-col bg-bg p-6 text-fg">
