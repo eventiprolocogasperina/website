@@ -78,3 +78,19 @@ export async function updatePrefsAction(token: string, input: { notifyEmail: boo
 export async function confirmGuardianAction(guardianToken: string) {
   return runPublic('soci-genitore', 10, () => confirmGuardian(guardianToken));
 }
+
+/**
+ * Codice fiscale calcolato dai dati della domanda (anche dall'admin): non salva nulla.
+ * 30 calcoli per IP ogni 15 minuti.
+ */
+export async function taxCodeAction(input: { firstName: string; lastName: string; birthDate: string; birthPlace: string; birthProvince?: string | null; sex: 'M' | 'F' }) {
+  return runPublic('soci-cf', 30, async () => {
+    const { placeCode } = await import('@/lib/soci/belfiore');
+    const { computeTaxCode } = await import('@/lib/soci/tax-code');
+    const place = placeCode(String(input.birthPlace ?? '').slice(0, 80), String(input.birthProvince ?? '').slice(0, 4), String(input.birthDate ?? ''));
+    if (!place) throw new DomainError('VALIDATION', { message: 'Non trovo il luogo di nascita: controlla il nome e la provincia (EE per l’estero), oppure scrivi il codice a mano.' });
+    const code = computeTaxCode({ firstName: String(input.firstName ?? '').slice(0, 80), lastName: String(input.lastName ?? '').slice(0, 80), birthDate: String(input.birthDate ?? ''), sex: input.sex === 'F' ? 'F' : 'M', placeCode: place });
+    if (!code) throw new DomainError('VALIDATION', { message: 'Servono nome, cognome, data e luogo di nascita.' });
+    return { code };
+  });
+}
