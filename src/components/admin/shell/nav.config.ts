@@ -1,4 +1,5 @@
 import {
+  Sparkles,
   ArrowLeft,
   BarChart3,
   BookOpen,
@@ -113,6 +114,7 @@ export const ORG_NAV: NavGroup[] = [
       { label: 'Sponsor', href: '/admin/sito/sponsor', permission: 'content.edit', icon: Globe },
       { label: 'Trasparenza', href: '/admin/sito/trasparenza', permission: 'content.edit', icon: ShieldCheck, keywords: ['privacy', 'dati'] },
       { label: 'Navigazione', href: '/admin/sito/navigazione', permission: 'content.edit', icon: MenuIcon, keywords: ['menu', 'footer'] },
+      { label: 'Schermata d’apertura', href: '/admin/sito/schermata', permission: 'content.edit', icon: Sparkles, keywords: ['auguri', 'capodanno', 'natale', 'popup', 'fuochi', 'annuncio'] },
     ],
   },
   {
