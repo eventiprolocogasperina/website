@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, count, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { DEFAULT_WAITING_PHRASES } from '@/modules/departments/module';
 import { moduleSettings } from '@/modules/registry';
 import type { Ctx } from '@/server/auth/context-shared';
 import { getDb, withTransaction } from '@/server/db/client';
@@ -22,10 +23,19 @@ const READY_WINDOW_MS = 20 * 60_000;
 const DELIVERED_WINDOW_MS = 30 * 60_000;
 
 /** Impostazioni del modulo reparti che servono agli schermi. */
-export type DepartmentSettings = { callSound: boolean; callVoice: boolean; readyScreen: boolean };
+export type DepartmentSettings = { callSound: boolean; callVoice: boolean; readyScreen: boolean; phrases: string[] };
+
+/** Le frasi del TV: una per riga, senza righe vuote, al massimo 30 da 140 caratteri. */
+export function parsePhrases(text: string | undefined): string[] {
+  return (text ?? DEFAULT_WAITING_PHRASES)
+    .split('\n')
+    .map((l) => l.trim().slice(0, 140))
+    .filter(Boolean)
+    .slice(0, 30);
+}
 export function departmentSettings(moduleSettingsJson: Record<string, unknown>): DepartmentSettings {
-  const s = moduleSettings('departments', moduleSettingsJson) as Partial<DepartmentSettings>;
-  return { callSound: s.callSound !== false, callVoice: !!s.callVoice, readyScreen: !!s.readyScreen };
+  const s = moduleSettings('departments', moduleSettingsJson) as Partial<Omit<DepartmentSettings, 'phrases'>> & { waitingPhrases?: string };
+  return { callSound: s.callSound !== false, callVoice: !!s.callVoice, readyScreen: !!s.readyScreen, phrases: parsePhrases(s.waitingPhrases) };
 }
 
 export type DepartmentTicket = {
@@ -136,7 +146,7 @@ export async function setPrepStatus(ctx: Ctx, input: z.input<typeof PrepStatusIn
 }
 
 export type ReadyEntry = { number: number; department: string; calledAt: string };
-export type ReadyData = { title: string; ready: ReadyEntry[]; sound: boolean; voice: boolean; reload: string[] };
+export type ReadyData = { title: string; ready: ReadyEntry[]; sound: boolean; voice: boolean; phrases: string[]; reload: string[] };
 
 /**
  * Numeri chiamati per lo schermo pubblico (§12.2): solo numeri, reparti e ora della chiamata, nessun
@@ -167,5 +177,5 @@ export async function readyNumbers(slug: string, now = new Date()): Promise<Read
     byKey.set(`${r.number}|${r.department}`, { number: r.number!, department: r.department ?? '', calledAt: r.readyAt!.toISOString() });
   }
   const ready = [...byKey.values()].sort((a, b) => a.calledAt.localeCompare(b.calledAt));
-  return { title: edition.title, ready, sound: settings.callSound, voice: settings.callVoice, reload: reload.map((r) => r.id) };
+  return { title: edition.title, ready, sound: settings.callSound, voice: settings.callVoice, phrases: settings.phrases, reload: reload.map((r) => r.id) };
 }
