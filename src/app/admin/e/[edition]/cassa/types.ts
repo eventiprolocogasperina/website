@@ -42,6 +42,8 @@ export type CashAdminData = {
   products: AdminPosProduct[];
   nextNumber: number;
   departments: Array<{ name: string; products: number }>;
+  /** Chiave del link del TV Pronti (Cassa › Schermi). */
+  prontiKey: string | null;
   sessions: AdminSession[] | null;
   summary: {
     netCents: number;

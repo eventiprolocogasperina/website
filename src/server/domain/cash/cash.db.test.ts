@@ -10,7 +10,9 @@ import { DomainError } from '@/server/domain/errors';
 import { createEdition, owner, roleOn, type Fixture } from '@/test/fixtures';
 import { closeTestDb, getDb } from '@/test/pg-client';
 import { getPosCatalog } from './catalog';
-import { departmentQueue, readyNumbers, setPrepStatus } from './departments';
+import { departmentQueue, departmentVersion, readyNumbers, setPrepStatus } from './departments';
+import { recordHeartbeat, screenAction, screensOverview, SILENT_AFTER_MS, watchSilentScreens } from './screens';
+import { screenHeartbeats } from '@/server/db/schema';
 import { saveRegister } from './registers';
 import { cashReport, reportCsv } from './report';
 import { recentSales, sell, type SellInput } from './sales';
@@ -247,11 +249,50 @@ describe.skipIf(!enabled)('cassa sul database', () => {
     await setPrepStatus(phone2, { orderId: r.orderId, department: 'Griglia', status: 'ready' });
     expect(await readyNumbers(f.slug)).toBeNull();
     await getDb().update(editions).set({ moduleSettings: { departments: { readyScreen: true } } }).where(eq(editions.id, f.edition.id));
-    expect((await readyNumbers(f.slug))?.ready).toContainEqual({ number: r.number, department: 'Griglia' });
+    const first = (await readyNumbers(f.slug))!;
+    expect(first.ready).toContainEqual(expect.objectContaining({ number: r.number, department: 'Griglia' }));
+    expect(first).toMatchObject({ sound: true, voice: false, reload: [] });
+    const calledAt = first.ready.find((e) => e.number === r.number)!.calledAt;
+    // «Richiama»: di nuovo pronta, l'ora della chiamata si aggiorna (il TV la annuncia di nuovo).
+    await new Promise((res) => setTimeout(res, 20));
+    await setPrepStatus(phone2, { orderId: r.orderId, department: 'Griglia', status: 'ready' });
+    expect((await readyNumbers(f.slug))!.ready.find((e) => e.number === r.number)!.calledAt > calledAt).toBe(true);
+    expect((await departmentQueue(phone2, f.slug, 'Griglia')).find((t) => t.orderId === r.orderId)?.calledAt).toBeTruthy();
+    // L'impronta cambia quando cambia una comanda, e solo allora il flusso rilegge la lista.
+    const v1 = await departmentVersion(f.edition.id, 'Griglia', null);
+    expect(await departmentVersion(f.edition.id, 'Griglia', null)).toEqual(v1);
+    await setPrepStatus(phone2, { orderId: r.orderId, department: 'Griglia', status: 'delivered' });
+    expect((await departmentVersion(f.edition.id, 'Griglia', null)).version).not.toBe(v1.version);
+    expect((await readyNumbers(f.slug))?.ready).not.toContainEqual(expect.objectContaining({ number: r.number }));
+    await setPrepStatus(phone2, { orderId: r.orderId, department: 'Griglia', status: 'ready' });
+
+    // Schermi: segnale, avanzamento, «Ricarica», avviso quando uno schermo tace a cassa aperta.
+    const tv = randomUUID();
+    const tablet = randomUUID();
+    const long = new Date(Date.now() - SILENT_AFTER_MS - 60_000);
+    expect(await recordHeartbeat(f.edition.id, { id: tv, kind: 'pronti', label: 'TV', boot: true, state: { showing: r.number, audio: true } }, long)).toEqual({ reload: false });
+    await recordHeartbeat(f.edition.id, { id: tablet, kind: 'reparto', label: 'Griglia', boot: true, state: { waiting: 0, lastCalled: r.number } });
+    const ov = await screensOverview(owner, f.slug);
+    expect(ov.shiftOpen).toBe(true);
+    expect(ov.departments.find((d) => d.name === 'Griglia')).toMatchObject({ lastCalled: r.number });
+    expect(ov.screens.find((x) => x.id === tv)).toMatchObject({ health: 'silent', state: { showing: r.number, audio: true } });
+    expect(ov.screens.find((x) => x.id === tablet)).toMatchObject({ health: 'ok' });
+    expect(await errorCode(screensOverview(roleOn('cashier', f.slug), f.slug))).toBe('FORBIDDEN');
+    expect(await watchSilentScreens(f.edition.id, f.slug, new Date(), true)).toBe(1);
+    expect(await watchSilentScreens(f.edition.id, f.slug, new Date(), true)).toBe(0);
+    await screenAction(owner, f.slug, { id: tv, action: 'reload' });
+    expect((await readyNumbers(f.slug))?.reload).toEqual([tv]);
+    expect((await departmentVersion(f.edition.id, 'Griglia', tv)).reload).toBe(true);
+    expect(await recordHeartbeat(f.edition.id, { id: tv, kind: 'pronti', label: 'TV', state: {} })).toEqual({ reload: true });
+    expect(await recordHeartbeat(f.edition.id, { id: tv, kind: 'pronti', label: 'TV', boot: true, state: {} })).toEqual({ reload: false });
+    expect((await readyNumbers(f.slug))?.reload).toEqual([]);
+    await screenAction(owner, f.slug, { id: tablet, action: 'forget' });
+    expect(await getDb().select().from(screenHeartbeats).where(eq(screenHeartbeats.id, tablet))).toHaveLength(0);
+
     expect(await errorCode(setPrepStatus(roleOn('gate', f.slug), { orderId: r.orderId, department: 'Griglia', status: 'delivered' }))).toBe('FORBIDDEN');
     // Un ordine annullato sparisce dallo schermo Pronti e dalle comande.
     await voidSale(owner, { orderId: r.orderId, reason: 'Annullato alla cassa', cashSessionId: s2 });
-    expect((await readyNumbers(f.slug))?.ready).not.toContainEqual({ number: r.number, department: 'Griglia' });
+    expect((await readyNumbers(f.slug))?.ready).not.toContainEqual(expect.objectContaining({ number: r.number, department: 'Griglia' }));
     expect((await departmentQueue(phone2, f.slug, 'Griglia')).some((t) => t.orderId === r.orderId)).toBe(false);
   });
 

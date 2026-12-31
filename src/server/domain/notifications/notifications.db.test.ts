@@ -89,13 +89,13 @@ describe.skipIf(!enabled)('notifiche e sistema', () => {
   });
 
   it('un tipo spento per l’edizione non manda nulla; edizione archiviata e permessi', async () => {
-    await saveEditionNotifications(owner, { edition: f.slug, settings: { orderPaid: false, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, dailySummary: true } });
+    await saveEditionNotifications(owner, { edition: f.slug, settings: { orderPaid: false, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, screenSilent: true, dailySummary: true } });
     await paidOrder();
     expect(texts().some((t) => t.includes('Nuovo ordine'))).toBe(false);
-    await saveEditionNotifications(owner, { edition: f.slug, settings: { orderPaid: true, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, dailySummary: true } });
-    expect(await errorCode(saveEditionNotifications(roleOn('cashier', f.slug), { edition: f.slug, settings: { orderPaid: true, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, dailySummary: true } }))).toBe('FORBIDDEN');
+    await saveEditionNotifications(owner, { edition: f.slug, settings: { orderPaid: true, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, screenSilent: true, dailySummary: true } });
+    expect(await errorCode(saveEditionNotifications(roleOn('cashier', f.slug), { edition: f.slug, settings: { orderPaid: true, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, screenSilent: true, dailySummary: true } }))).toBe('FORBIDDEN');
     const a = await createEdition({ status: 'archived' });
-    expect(await errorCode(saveEditionNotifications(owner, { edition: a.slug, settings: { orderPaid: false, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, dailySummary: true } }))).toBe('EDITION_ARCHIVED');
+    expect(await errorCode(saveEditionNotifications(owner, { edition: a.slug, settings: { orderPaid: false, paymentProblem: true, refundRequested: true, cashDifference: true, capacity: true, screenSilent: true, dailySummary: true } }))).toBe('EDITION_ARCHIVED');
   });
 
   it('modello conferma: il testo salvato in admin arriva nell’email, senza deploy', async () => {

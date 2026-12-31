@@ -4,7 +4,7 @@ import { getDb } from '@/server/db/client';
 import { cashSessions, editions, ordersV2, ticketsV2 } from '@/server/db/schema';
 import { on, registerOnce } from '@/server/domain/events';
 import { alertChatId, telegramClient } from '@/server/integrations/telegram';
-import { amountMismatchMessage, membershipMessage, orderPaidMessage, paymentFailedMessage, refundRequestedMessage, zReportMessage } from './messages';
+import { amountMismatchMessage, membershipMessage, screenSilentMessage, orderPaidMessage, paymentFailedMessage, refundRequestedMessage, zReportMessage } from './messages';
 import { capacityAlerts } from './reports';
 import { isNotificationOn, type NotificationType } from './settings';
 
@@ -53,6 +53,7 @@ registerOnce('telegram-notifications', () => {
     await telegramClient().sendMessage(await alertChatId(), membershipMessage({ ...event, kind: 'cash_application' }));
   });
   on('refund.requested', (event) => notify(event.edition, 'refundRequested', (edition) => refundRequestedMessage({ ...event, edition })));
+  on('cash.screen_silent', (event) => notify(event.edition, 'screenSilent', (edition) => screenSilentMessage({ ...event, edition })));
   // Ogni chiusura Z: incasso del turno e differenza di cassa, con un avviso evidente se i conti non tornano.
   on('cash.session_closed', (event) =>
     notify(event.edition, 'cashDifference', async (edition) => {

@@ -20,6 +20,7 @@ import { ShiftStart } from './ShiftStart';
 import { OfflineBanner, PrinterButton } from './StatusBars';
 import { usePosCatalog } from './useCassaData';
 import { cartTotal, openLine, useSaleQueue, type CartLine } from './useSaleQueue';
+import { screenId, useHeartbeat } from './useHeartbeat';
 
 type Current = { registerId: string; sessionId: string };
 type View = 'sell' | 'cart' | 'pay' | 'done' | 'recent' | 'close' | 'other' | 'collect' | 'float' | 'merch';
@@ -37,7 +38,26 @@ export function SellScreen({ api, state, cached, reloadState, logout }: Props) {
   const [payError, setPayError] = useState('');
   const queue = useSaleQueue(api);
   const perms = state.permissions ?? LEGACY_CASSA_PERMISSIONS;
-  const { catalog, error: catalogError, live, reload: reloadCatalog } = usePosCatalog(api, current?.registerId ?? null);
+  const [screen] = useState(() => (typeof window === 'undefined' ? null : screenId(`cassa:${state.edition.slug}`)));
+  const [reloadAsked, setReloadAsked] = useState(false);
+  const { catalog, error: catalogError, live, reload: reloadCatalog } = usePosCatalog(api, current?.registerId ?? null, screen, () => setReloadAsked(true));
+  const registerName = state.registers.find((r) => r.id === current?.registerId)?.name ?? null;
+
+  // Segnale «sono vivo» per Admin › Cassa › Schermi: cassa scelta, rete e vendite offline in coda.
+  useHeartbeat({
+    url: api('schermi'),
+    id: screen,
+    kind: 'cassa',
+    label: state.device ? state.device.name : 'Cassa da computer',
+    state: { ...(registerName ? { register: registerName } : {}), pending: queue.pending, failed: queue.failed.length },
+    important: `${registerName}|${queue.online}|${queue.pending > 0}|${queue.failed.length}`,
+    onReload: () => setReloadAsked(true),
+  });
+
+  // «Ricarica» dall'admin: mai a metà di una vendita. Le vendite offline restano nel telefono.
+  useEffect(() => {
+    if (reloadAsked && cart.length === 0 && (view === 'sell' || view === 'done')) location.reload();
+  }, [reloadAsked, cart.length, view]);
 
   // Ripresa del turno dopo una ricarica: vale se il turno è ancora aperto (o se siamo offline).
   useEffect(() => {

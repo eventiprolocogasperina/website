@@ -7,6 +7,7 @@ import { listPosProducts } from '@/server/domain/cash/catalog';
 import { listRegisters, nextOrderNumber, printerOf } from '@/server/domain/cash/registers';
 import { cashReport } from '@/server/domain/cash/report';
 import { listSessions, openSessionOf } from '@/server/domain/cash/sessions';
+import { prontiKey } from '@/server/domain/cash/screens';
 import { listDevices } from '@/server/domain/devices';
 import { getEditionDetail } from '@/server/domain/editions';
 import { editionFromParams, type EditionParams } from '@/server/domain/editions/page-params';
@@ -15,7 +16,7 @@ import type { CashAdminData } from './types';
 
 export const metadata = { title: 'Cassa' };
 
-const TABS = ['casse', 'prodotti', 'reparti', 'stampanti', 'turni', 'dispositivi', 'rendiconto'] as const;
+const TABS = ['casse', 'prodotti', 'reparti', 'schermi', 'stampanti', 'turni', 'dispositivi', 'rendiconto'] as const;
 
 /** Gestione della nuova cassa dell'edizione (prompt 14). La vecchia pagina è in /cassa/vecchia. */
 export default async function CashAdminPage(props: EditionParams & { searchParams: Promise<{ tab?: string }> }) {
@@ -67,6 +68,7 @@ export default async function CashAdminPage(props: EditionParams & { searchParam
     products: posProducts,
     nextNumber,
     departments: [...departments].map(([name, products]) => ({ name, products })),
+    prontiKey: perms.edit && process.env.AUTH_SECRET ? prontiKey(edition.slug) : null,
     sessions:
       sessions?.map((s) => ({ ...s, openedAt: s.openedAt.toISOString(), closedAt: s.closedAt?.toISOString() ?? null })) ?? null,
     summary: report

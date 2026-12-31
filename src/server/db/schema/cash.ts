@@ -161,3 +161,28 @@ export const cashCounters = pgTable(
   },
   (t) => [primaryKey({ columns: [t.editionId, t.kind] }), check('cash_counters_kind', sql`${t.kind} IN ('order_number', 'z_report')`)],
 );
+
+/**
+ * Schermi dell'eliminacode (§12.2): cassa, tablet del reparto e TV «Pronti» mandano ogni 5 minuti un
+ * segnale «sono vivo» con quello che mostrano, per la pagina Cassa › Schermi. Nessun dato personale.
+ * L'id lo genera lo schermo e lo tiene nel browser. Non sono dati contabili: una riga si può dimenticare.
+ */
+export const screenHeartbeats = pgTable(
+  'screen_heartbeats',
+  {
+    id: uuid('id').primaryKey(),
+    editionId: uuid('edition_id')
+      .notNull()
+      .references(() => editions.id),
+    kind: text('kind').notNull(),
+    label: text('label').notNull(),
+    state: jsonb('state').$type<Record<string, unknown>>().default({}).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+    /** «Ricarica» chiesto dall'admin: lo schermo si ricarica e al riavvio lo azzera. */
+    reloadRequestedAt: timestamp('reload_requested_at', { withTimezone: true }),
+    /** Avviso Telegram «non risponde» già mandato per questo silenzio. */
+    silentAlertAt: timestamp('silent_alert_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('screen_heartbeats_edition_idx').on(t.editionId, t.lastSeenAt), check('screen_heartbeats_kind', sql`${t.kind} IN ('cassa', 'reparto', 'pronti')`)],
+);

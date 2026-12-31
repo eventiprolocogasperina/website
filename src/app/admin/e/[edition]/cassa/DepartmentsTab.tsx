@@ -42,10 +42,10 @@ export function DepartmentsTab({ data }: { data: CashAdminData }) {
           ))}
         </ul>
       )}
-      <Card title="Schermo Pronti" description="Da proiettare vicino al ritiro: mostra solo i numeri pronti, nessun dato personale.">
+      <Card title="Schermo Pronti" description="Da proiettare vicino al ritiro: mostra il numero chiamato in grande, con suono, e nessun dato personale. Lo stato degli schermi è in Cassa › Schermi.">
         {edition.readyScreen ? (
-          <ButtonLink href={`/cassa/pronti/${edition.slug}`} target="_blank" variant="secondary" icon={Monitor}>
-            Apri lo schermo Pronti
+          <ButtonLink href={data.prontiKey ? `/cassa/pronti/${edition.slug}?tv=${data.prontiKey}` : `/cassa/pronti/${edition.slug}`} target="_blank" variant="secondary" icon={Monitor}>
+            Apri lo schermo Pronti sul TV
           </ButtonLink>
         ) : (
           <p className="text-body text-muted">

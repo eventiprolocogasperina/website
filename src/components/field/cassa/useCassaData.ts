@@ -43,11 +43,15 @@ export function useCassaState(api: ApiFn) {
  * Listino della cassa con prezzi e scorte. Parte dalla copia salvata (vendita offline), poi la rete,
  * poi gli aggiornamenti in tempo reale via SSE: gli esauriti degli altri telefoni arrivano da soli.
  */
-export function usePosCatalog(api: ApiFn, registerId: string | null) {
+export function usePosCatalog(api: ApiFn, registerId: string | null, screen: string | null = null, onReload?: () => void) {
   const [catalog, setCatalog] = useState<PosCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const versionRef = useRef('');
+  const reloadRef = useRef(onReload);
+  useEffect(() => {
+    reloadRef.current = onReload;
+  });
 
   const accept = useCallback(
     (c: PosCatalog) => {
@@ -89,7 +93,9 @@ export function usePosCatalog(api: ApiFn, registerId: string | null) {
 
   useEffect(() => {
     if (!registerId || typeof EventSource === 'undefined') return;
-    const es = new EventSource(api('stream', { cassa: registerId }));
+    const es = new EventSource(api('stream', { cassa: registerId, ...(screen ? { schermo: screen } : {}) }));
+    // «Ricarica» chiesto dall'admin (Cassa › Schermi): chi usa la cassa decide quando farlo.
+    es.addEventListener('reload', () => reloadRef.current?.());
     es.addEventListener('catalog', (ev) => {
       try {
         accept(JSON.parse((ev as MessageEvent).data) as PosCatalog);
@@ -100,7 +106,7 @@ export function usePosCatalog(api: ApiFn, registerId: string | null) {
     es.onopen = () => setLive(true);
     es.onerror = () => setLive(false);
     return () => es.close();
-  }, [api, registerId, accept]);
+  }, [api, registerId, accept, screen]);
 
   return { catalog, error, live, reload };
 }
