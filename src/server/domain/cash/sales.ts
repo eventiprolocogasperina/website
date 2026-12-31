@@ -168,7 +168,7 @@ export async function sell(ctx: Ctx, input: SellInput, opts: SellOptions = {}): 
         expectedTotalCents: offline ? null : data.expectedTotalCents,
         sessionId: opts.sessionId ?? null,
       },
-      { now: soldAt, allowOversell: offline, inTransaction: hook, parentOrderId: opts.parentOrderId },
+      { now: soldAt, allowOversell: offline, offlineSale: offline, inTransaction: hook, parentOrderId: opts.parentOrderId },
     );
   } catch (error) {
     if (error instanceof DomainError && error.code === 'SOLD_OUT') throw await soldOutError(session.editionId, lines, error);

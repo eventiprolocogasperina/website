@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { departmentQueue, editionBySlug, setPrepStatus } from '@/server/domain/cash/departments';
+import { screensOff } from '@/lib/cash/screens';
 import { cassaAccess, errorResponse, noStore, readJson } from '../_lib';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,8 @@ export async function GET(request: Request) {
   try {
     const department = z.string().trim().min(1).max(80).parse(new URL(request.url).searchParams.get('reparto'));
     const e = await editionBySlug(edition);
+    // Edizione conclusa: il tablet si scollega.
+    if (screensOff(e.status)) return NextResponse.json({ tickets: [], closed: true }, { headers: noStore });
     const tickets = await departmentQueue(ctx, edition, department, new Date(), e);
     return NextResponse.json({ tickets }, { headers: noStore });
   } catch (error) {

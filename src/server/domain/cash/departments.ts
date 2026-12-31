@@ -1,4 +1,5 @@
 import 'server-only';
+import { screensOff } from '@/lib/cash/screens';
 import { and, asc, count, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DEFAULT_WAITING_PHRASES } from '@/modules/departments/module';
@@ -56,7 +57,13 @@ export function ticketStatus(statuses: string[]): PrepStatus {
 }
 
 /** Solo le colonne che servono: gli schermi leggono spesso e la riga intera contiene la pagina (§ traffico Neon). */
-const editionCols = { id: editions.id, slug: editions.slug, title: editions.title, enabledModules: editions.enabledModules, moduleSettings: editions.moduleSettings };
+const editionCols = { id: editions.id, slug: editions.slug, title: editions.title, status: editions.status, enabledModules: editions.enabledModules, moduleSettings: editions.moduleSettings };
+
+/** Solo lo stato dell'edizione (una riga, una colonna): il flusso SSE lo guarda ogni 30 secondi. */
+export async function editionStatus(slug: string): Promise<string | null> {
+  const [e] = await getDb().select({ status: editions.status }).from(editions).where(eq(editions.slug, slug));
+  return e?.status ?? null;
+}
 
 export async function editionBySlug(slug: string) {
   const [e] = await getDb().select(editionCols).from(editions).where(eq(editions.slug, slug));
@@ -146,7 +153,8 @@ export async function setPrepStatus(ctx: Ctx, input: z.input<typeof PrepStatusIn
 }
 
 export type ReadyEntry = { number: number; department: string; calledAt: string };
-export type ReadyData = { title: string; ready: ReadyEntry[]; sound: boolean; voice: boolean; phrases: string[]; reload: string[] };
+/** `closed`: edizione conclusa, il TV si scollega (niente numeri, smette di chiedere). */
+export type ReadyData = { title: string; ready: ReadyEntry[]; sound: boolean; voice: boolean; phrases: string[]; reload: string[]; closed?: boolean };
 
 /**
  * Numeri chiamati per lo schermo pubblico (§12.2): solo numeri, reparti e ora della chiamata, nessun
@@ -158,6 +166,7 @@ export async function readyNumbers(slug: string, now = new Date()): Promise<Read
   if (!edition || !edition.enabledModules.includes('departments')) return null;
   const settings = departmentSettings(edition.moduleSettings);
   if (!settings.readyScreen) return null;
+  if (screensOff(edition.status)) return { title: edition.title, ready: [], sound: false, voice: false, phrases: [], reload: [], closed: true };
   const [rows, reload] = await Promise.all([
     getDb()
       .select({ number: cashSales.number, department: orderLines.department, readyAt: orderLines.readyAt })

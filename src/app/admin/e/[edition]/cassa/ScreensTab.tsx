@@ -2,6 +2,7 @@
 
 import { ChefHat, ExternalLink, Monitor, RefreshCw, Store, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { screensOff } from '@/lib/cash/screens';
 import { Badge, Button, ButtonLink, Card, EmptyState, ErrorState, Skeleton, Stat, toast } from '@/components/ui';
 import type { CashAdminData } from './types';
 
@@ -124,7 +125,11 @@ export function ScreensTab({ data }: { data: CashAdminData }) {
 
       <Card title="Schermi" description="Ogni schermo manda un segnale ogni 5 minuti: giallo dopo 6 minuti di silenzio, rosso dopo 11.">
         {overview.screens.length === 0 ? (
-          <EmptyState icon={Monitor} title="Nessuno schermo collegato" description="Apri la cassa, il tablet del reparto o il TV dai link qui sotto: compaiono qui appena si accendono." />
+          screensOff(data.edition.status) ? (
+            <EmptyState icon={Monitor} title="Edizione conclusa: schermi scollegati" description="Cassa, tablet e TV di questa edizione si sono scollegati quando l’hai dichiarata conclusa e non si ricollegano." />
+          ) : (
+            <EmptyState icon={Monitor} title="Nessuno schermo collegato" description="Apri la cassa, il tablet del reparto o il TV dai link qui sotto: compaiono qui appena si accendono." />
+          )
         ) : (
           <ul className="grid gap-3 p-4 md:grid-cols-2 lg:grid-cols-3">
             {overview.screens.map((s) => {

@@ -43,14 +43,16 @@ export function useCassaState(api: ApiFn) {
  * Listino della cassa con prezzi e scorte. Parte dalla copia salvata (vendita offline), poi la rete,
  * poi gli aggiornamenti in tempo reale via SSE: gli esauriti degli altri telefoni arrivano da soli.
  */
-export function usePosCatalog(api: ApiFn, registerId: string | null, screen: string | null = null, onReload?: () => void) {
+export function usePosCatalog(api: ApiFn, registerId: string | null, screen: string | null = null, onReload?: () => void, onClosed?: () => void) {
   const [catalog, setCatalog] = useState<PosCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const versionRef = useRef('');
   const reloadRef = useRef(onReload);
+  const closedRef = useRef(onClosed);
   useEffect(() => {
     reloadRef.current = onReload;
+    closedRef.current = onClosed;
   });
 
   const accept = useCallback(
@@ -96,6 +98,12 @@ export function usePosCatalog(api: ApiFn, registerId: string | null, screen: str
     const es = new EventSource(api('stream', { cassa: registerId, ...(screen ? { schermo: screen } : {}) }));
     // «Ricarica» chiesto dall'admin (Cassa › Schermi): chi usa la cassa decide quando farlo.
     es.addEventListener('reload', () => reloadRef.current?.());
+    // Edizione conclusa: il flusso non si riapre e la cassa rilegge lo stato (schermata «scollegata»).
+    es.addEventListener('closed', () => {
+      es.close();
+      setLive(false);
+      closedRef.current?.();
+    });
     es.addEventListener('catalog', (ev) => {
       try {
         accept(JSON.parse((ev as MessageEvent).data) as PosCatalog);

@@ -135,6 +135,11 @@ export type CreateOrderOptions = {
    * offline e sincronizzate dopo: i soldi sono già stati presi, va segnalato, non rifiutato (§12.1).
    */
   allowOversell?: boolean;
+  /**
+   * Vendita di cassa fatta offline prima che l'edizione fosse dichiarata conclusa e sincronizzata
+   * dopo: si accetta lo stesso (con `now` = ora della vendita), così non va persa.
+   */
+  offlineSale?: boolean;
   inTransaction?: CreateOrderHook;
 };
 
@@ -215,7 +220,8 @@ async function createOrderTx(tx: Tx, ctx: Ctx, data: z.output<typeof CreateOrder
   if (permission) assertCanOn(ctx, permission, edition.slug);
   if (data.channel === 'invite') requireModule(edition, 'invites');
   if (data.channel === 'paylink') requireModule(edition, 'paylink');
-  if (!SELLING_STATUSES[data.channel].includes(edition.status)) {
+  const lateOffline = !!opts.offlineSale && data.channel === 'pos' && edition.status === 'concluded' && !!edition.concludedAt && now <= edition.concludedAt;
+  if (!SELLING_STATUSES[data.channel].includes(edition.status) && !lateOffline) {
     throw new DomainError(edition.status === 'sold_out' ? 'SOLD_OUT' : 'SALES_CLOSED');
   }
   // Un'edizione "Solo cassa" non vende online, anche se un prodotto avesse il canale acceso.

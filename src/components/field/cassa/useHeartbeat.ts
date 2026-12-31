@@ -32,16 +32,18 @@ type Options = {
   extra?: Record<string, unknown>;
   /** L'admin ha chiesto di ricaricare lo schermo. */
   onReload: () => void;
+  /** Edizione conclusa: lo schermo si scollega (e il segnale smette). */
+  onClosed?: () => void;
 };
 
 /**
  * Segnale «sono vivo» degli schermi dell'eliminacode (§12.2): all'apertura, ogni 5 minuti, quando
  * torna la rete, quando lo schermo torna visibile e quando cambia qualcosa di importante.
  */
-export function useHeartbeat({ url, id, kind, label, state, important, extra, onReload }: Options) {
-  const latest = useRef({ state, label, extra, onReload });
+export function useHeartbeat({ url, id, kind, label, state, important, extra, onReload, onClosed }: Options) {
+  const latest = useRef({ state, label, extra, onReload, onClosed });
   useEffect(() => {
-    latest.current = { state, label, extra, onReload };
+    latest.current = { state, label, extra, onReload, onClosed };
   });
   const booted = useRef(false);
 
@@ -59,7 +61,8 @@ export function useHeartbeat({ url, id, kind, label, state, important, extra, on
       });
       if (!res.ok) return;
       booted.current = true;
-      const body = (await res.json().catch(() => ({}))) as { reload?: boolean };
+      const body = (await res.json().catch(() => ({}))) as { reload?: boolean; closed?: boolean };
+      if (body.closed) return latest.current.onClosed?.();
       if (body.reload && !boot) latest.current.onReload();
     } catch {
       // senza rete: riprova al prossimo giro o quando torna la rete

@@ -3,7 +3,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Ctx } from '@/server/auth/context-shared';
-import { getDb, withTransaction } from '@/server/db/client';
+import { getDb, withTransaction, type Tx } from '@/server/db/client';
+import { screensOff } from '@/lib/cash/screens';
+export { screensOff };
 import { cashSales, cashSessions, editions, orderLines, ordersV2, screenHeartbeats } from '@/server/db/schema';
 import { audit } from '@/server/domain/audit';
 import { DomainError } from '@/server/domain/errors';
@@ -86,6 +88,11 @@ export function validProntiKey(slug: string, key: string | null | undefined): bo
 }
 
 /** Salva il segnale di uno schermo. Risponde se l'admin ha chiesto di ricaricarlo. */
+/** Toglie gli schermi di un'edizione appena conclusa (dalla transazione del cambio di stato). */
+export async function forgetEditionScreens(tx: Tx, editionId: string): Promise<void> {
+  await tx.delete(screenHeartbeats).where(eq(screenHeartbeats.editionId, editionId));
+}
+
 export async function recordHeartbeat(editionId: string, input: z.input<typeof HeartbeatInput>, now = new Date()): Promise<{ reload: boolean }> {
   const data = HeartbeatInput.parse(input);
   const db = getDb();

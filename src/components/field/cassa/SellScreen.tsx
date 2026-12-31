@@ -2,7 +2,7 @@
 
 import { Coins, History, LockKeyhole, LogOut, MoreVertical, Repeat, Shirt, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, ErrorState, Skeleton, cn } from '@/components/ui';
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, ErrorState, Skeleton, cn } from '@/components/ui';
 import { kv } from '@/lib/cash/offline-queue';
 import { CassaError, LEGACY_CASSA_PERMISSIONS, type CassaState, type PosProduct, type Sale } from '@/lib/cash/types';
 import type { ApiFn } from './api';
@@ -21,6 +21,8 @@ import { OfflineBanner, PrinterButton } from './StatusBars';
 import { usePosCatalog } from './useCassaData';
 import { cartTotal, openLine, useSaleQueue, type CartLine } from './useSaleQueue';
 import { screenId, useHeartbeat } from './useHeartbeat';
+import { ScreenClosed } from './ScreenClosed';
+import { screensOff } from '@/lib/cash/screens';
 
 type Current = { registerId: string; sessionId: string };
 type View = 'sell' | 'cart' | 'pay' | 'done' | 'recent' | 'close' | 'other' | 'collect' | 'float' | 'merch';
@@ -40,18 +42,21 @@ export function SellScreen({ api, state, cached, reloadState, logout }: Props) {
   const perms = state.permissions ?? LEGACY_CASSA_PERMISSIONS;
   const [screen] = useState(() => (typeof window === 'undefined' ? null : screenId(`cassa:${state.edition.slug}`)));
   const [reloadAsked, setReloadAsked] = useState(false);
-  const { catalog, error: catalogError, live, reload: reloadCatalog } = usePosCatalog(api, current?.registerId ?? null, screen, () => setReloadAsked(true));
+  // Edizione conclusa: la cassa è scollegata. Restano l'invio delle vendite fatte senza rete e la chiusura del turno.
+  const ended = screensOff(state.edition.status);
+  const { catalog, error: catalogError, live, reload: reloadCatalog } = usePosCatalog(api, ended ? null : (current?.registerId ?? null), screen, () => setReloadAsked(true), () => void reloadState());
   const registerName = state.registers.find((r) => r.id === current?.registerId)?.name ?? null;
 
   // Segnale «sono vivo» per Admin › Cassa › Schermi: cassa scelta, rete e vendite offline in coda.
   useHeartbeat({
-    url: api('schermi'),
+    url: ended ? null : api('schermi'),
     id: screen,
     kind: 'cassa',
     label: state.device ? state.device.name : 'Cassa da computer',
     state: { ...(registerName ? { register: registerName } : {}), pending: queue.pending, failed: queue.failed.length },
     important: `${registerName}|${queue.online}|${queue.pending > 0}|${queue.failed.length}`,
     onReload: () => setReloadAsked(true),
+    onClosed: () => void reloadState(),
   });
 
   // «Ricarica» dall'admin: mai a metà di una vendita. Le vendite offline restano nel telefono.
@@ -119,6 +124,35 @@ export function SellScreen({ api, state, cached, reloadState, logout }: Props) {
   if (!restored) return <Skeleton className="m-4 h-64 rounded-xl" />;
   const offline = !queue.online || cached;
   const banner = <OfflineBanner online={queue.online} pending={queue.pending} failed={queue.failed} syncing={queue.syncing} onSync={queue.flush} onRetry={queue.retry} />;
+
+  if (ended) {
+    const openShifts = state.canClose ? state.registers.filter((r) => r.openSession) : [];
+    if (view === 'close' && current) {
+      return (
+        <div className="ui-root min-h-dvh bg-bg text-fg">
+          {banner}
+          <main className="px-4 py-4">
+            <CloseShift api={api} sessionId={current.sessionId} pendingQueue={queue.pending} canViewTotals={perms.viewTotals} onBack={() => setView('sell')} onClosed={leave} onFixFloat={() => setView('sell')} />
+          </main>
+        </div>
+      );
+    }
+    return (
+      <>
+        {banner}
+        <ScreenClosed what="Questa cassa è scollegata" onLogout={logout ? () => void logout() : undefined}>
+          {(queue.pending > 0 || queue.failed.length > 0) && (
+            <p className="mb-3 text-body text-muted">Le vendite fatte senza rete restano su questo dispositivo finché non arrivano al server: lascia la pagina aperta con la rete accesa.</p>
+          )}
+          {openShifts.map((r) => (
+            <Button key={r.id} className="mb-2 w-full" disabled={offline} onClick={() => (choose(r.id, r.openSession!.id), setView('close'))}>
+              Chiudi il turno di {r.name}
+            </Button>
+          ))}
+        </ScreenClosed>
+      </>
+    );
+  }
 
   if (!current) {
     return (
