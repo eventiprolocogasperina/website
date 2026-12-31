@@ -22,10 +22,10 @@ const READY_WINDOW_MS = 20 * 60_000;
 const DELIVERED_WINDOW_MS = 30 * 60_000;
 
 /** Impostazioni del modulo reparti che servono agli schermi. */
-export type DepartmentSettings = { simpleQueue: boolean; callSound: boolean; callVoice: boolean; readyScreen: boolean };
+export type DepartmentSettings = { callSound: boolean; callVoice: boolean; readyScreen: boolean };
 export function departmentSettings(moduleSettingsJson: Record<string, unknown>): DepartmentSettings {
   const s = moduleSettings('departments', moduleSettingsJson) as Partial<DepartmentSettings>;
-  return { simpleQueue: !!s.simpleQueue, callSound: s.callSound !== false, callVoice: !!s.callVoice, readyScreen: !!s.readyScreen };
+  return { callSound: s.callSound !== false, callVoice: !!s.callVoice, readyScreen: !!s.readyScreen };
 }
 
 export type DepartmentTicket = {

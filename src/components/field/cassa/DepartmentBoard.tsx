@@ -22,32 +22,25 @@ export function queueStats(tickets: Ticket[] | null): { waiting: number; lastCal
   return { waiting: list.filter((t) => t.status === 'pending' || t.status === 'preparing').length, lastCalled: called[0]?.number ?? null };
 }
 
-type Column = { id: string; label: string; statuses: Status[]; next?: Status; action?: string; recall?: boolean };
+type Column = { id: string; label: string; statuses: Status[]; next: Status; action: string; prev?: Status; recall?: boolean };
 
-/** Quattro colonne della cucina; «Pronta» chiama il numero sul TV. */
-const FULL: Column[] = [
-  { id: 'pending', label: 'Da preparare', statuses: ['pending'], next: 'preparing', action: 'Inizia' },
-  { id: 'preparing', label: 'In preparazione', statuses: ['preparing'], next: 'ready', action: 'Pronta, chiama' },
-  { id: 'ready', label: 'Chiamate', statuses: ['ready'], next: 'delivered', action: 'Consegnata', recall: true },
-  { id: 'delivered', label: 'Consegnate', statuses: ['delivered'] },
+/**
+ * Due colonne (scelta di Niccolo): l'ordine arriva tra i Ricevuti; «Pronto» lo chiama sul TV;
+ * «Consegnato» lo toglie. «In preparazione» non si usa più: le comande vecchie in quello stato
+ * restano tra i Ricevuti.
+ */
+const COLUMNS: Column[] = [
+  { id: 'received', label: 'Ricevuti', statuses: ['pending', 'preparing'], next: 'ready', action: 'Pronto' },
+  { id: 'ready', label: 'Pronti', statuses: ['ready'], next: 'delivered', action: 'Consegnato', prev: 'pending', recall: true },
 ];
-/** Eliminacode semplice: in attesa → chiamati → consegnati. */
-const SIMPLE: Column[] = [
-  { id: 'waiting', label: 'In attesa', statuses: ['pending', 'preparing'], next: 'ready', action: 'Chiama' },
-  { id: 'ready', label: 'Chiamati', statuses: ['ready'], next: 'delivered', action: 'Consegnato', recall: true },
-  { id: 'delivered', label: 'Consegnati', statuses: ['delivered'] },
-];
-const PREV: Record<'full' | 'simple', Partial<Record<Status, Status>>> = {
-  full: { preparing: 'pending', ready: 'preparing', delivered: 'ready' },
-  simple: { ready: 'pending', delivered: 'ready' },
-};
+/** Gli ultimi consegnati restano in fondo, per rimediare a un tocco sbagliato. */
+const RECENT_DELIVERED = 8;
 /** Nei primi secondi dopo l'apertura un «Ricarica» è quello appena eseguito. */
 const RELOAD_GRACE_MS = 15_000;
 
 /**
- * Schermo del reparto ed eliminacode (§12.2): comande da preparare → in preparazione → chiamate →
- * consegnate, oppure (eliminacode semplice) in attesa → chiamati → consegnati. «Pronta»/«Chiama» fa
- * comparire il numero sul TV Pronti, «Richiama» lo fa suonare di nuovo.
+ * Schermo del reparto ed eliminacode (§12.2): Ricevuti → «Pronto» (il numero compare sul TV) →
+ * «Consegnato». «Richiama» lo fa suonare di nuovo.
  */
 export function DepartmentBoard({ department, adminEdition }: { department: string; adminEdition: string | null }) {
   return (
@@ -60,7 +53,6 @@ export function DepartmentBoard({ department, adminEdition }: { department: stri
 function Board({ session, department, adminEdition }: { session: FieldSession; department: string; adminEdition: string | null }) {
   const api = useMemo(() => makeApi(adminEdition), [adminEdition]);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
-  const [simple, setSimple] = useState(false);
   const [error, setError] = useState<{ message: string; forbidden: boolean } | null>(null);
   const [online, setOnline] = useState(true);
   const [id] = useState(() => (typeof window === 'undefined' ? null : screenId(`reparto:${session.device?.edition ?? adminEdition}:${department}`)));
@@ -71,9 +63,7 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
 
   const load = useCallback(async () => {
     try {
-      const data = await cassaFetch<{ tickets: Ticket[]; simpleQueue?: boolean }>(api('reparto', { reparto: department }));
-      setTickets(data.tickets);
-      setSimple(!!data.simpleQueue);
+      setTickets((await cassaFetch<{ tickets: Ticket[] }>(api('reparto', { reparto: department }))).tickets);
       setError(null);
     } catch (e) {
       const err = e as CassaError;
@@ -99,8 +89,8 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
     id,
     kind: 'reparto',
     label: session.device ? `${department} · ${session.device.name}` : `${department} · da computer`,
-    state: { department, waiting, lastCalled, simple },
-    important: `${online}|${simple}|${tickets !== null}|${lastCalled}`,
+    state: { department, waiting, lastCalled },
+    important: `${online}|${tickets !== null}|${lastCalled}`,
     onReload: () => location.reload(),
   });
 
@@ -142,23 +132,22 @@ function Board({ session, department, adminEdition }: { session: FieldSession; d
     }
   }
 
-  return <BoardView department={department} tickets={tickets} simple={simple} online={online} error={error?.message ?? null} onMove={move} />;
+  return <BoardView department={department} tickets={tickets} online={online} error={error?.message ?? null} onMove={move} />;
 }
 
 /** Le colonne del reparto, senza rete né database: la usano il tablet vero e la pagina di prova. */
-export function BoardView({ department, tickets, simple, online, error, onMove, notice }: { department: string; tickets: Ticket[] | null; simple: boolean; online: boolean; error: string | null; onMove: (t: Ticket, status: Status) => void; notice?: React.ReactNode }) {
-  const columns = simple ? SIMPLE : FULL;
-  const [tab, setTab] = useState<string>(columns[0]!.id);
-  const current = columns.some((c) => c.id === tab) ? tab : columns[0]!.id;
+export function BoardView({ department, tickets, online, error, onMove, notice }: { department: string; tickets: Ticket[] | null; online: boolean; error: string | null; onMove: (t: Ticket, status: Status) => void; notice?: React.ReactNode }) {
+  const [tab, setTab] = useState<string>(COLUMNS[0]!.id);
   const { waiting, lastCalled } = queueStats(tickets);
   const move = onMove;
+  const delivered = (tickets ?? []).filter((t) => t.status === 'delivered').slice(-RECENT_DELIVERED).reverse();
   return (
     <div className="ui-root min-h-dvh bg-bg text-fg">
       <header className="sticky top-0 z-10 border-b border-border bg-surface px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-title font-semibold">Reparto {department}</h1>
           <p className="text-body text-muted">
-            {waiting === 1 ? '1 in attesa' : `${waiting} in attesa`}
+            {waiting === 1 ? '1 ricevuto' : `${waiting} ricevuti`}
             {lastCalled !== null && (
               <>
                 {' · ultimo chiamato '}
@@ -167,34 +156,34 @@ export function BoardView({ department, tickets, simple, online, error, onMove, 
             )}
           </p>
         </div>
-        {!online && <p role="alert" className="text-label text-danger">Senza rete: le comande nuove e le chiamate arrivano quando torna.</p>}
+        {!online && <p role="alert" className="text-label text-danger">Senza rete: gli ordini nuovi e le chiamate arrivano quando torna.</p>}
         {error && <p role="alert" className="text-label text-danger">{error}</p>}
         {notice}
       </header>
       <div className="flex gap-2 overflow-x-auto px-4 pt-3 md:hidden" role="tablist" aria-label="Colonne">
-        {columns.map((c) => (
-          <button key={c.id} type="button" role="tab" aria-selected={current === c.id} onClick={() => setTab(c.id)} className={cn('min-h-11 shrink-0 rounded-full border px-4 text-body', current === c.id ? 'border-primary bg-primary text-primary-fg' : 'border-border bg-surface', focusRing)}>
+        {COLUMNS.map((c) => (
+          <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} onClick={() => setTab(c.id)} className={cn('min-h-11 shrink-0 rounded-full border px-4 text-body', tab === c.id ? 'border-primary bg-primary text-primary-fg' : 'border-border bg-surface', focusRing)}>
             {c.label} ({tickets?.filter((t) => c.statuses.includes(t.status)).length ?? 0})
           </button>
         ))}
       </div>
-      <main className={cn('grid gap-3 p-4', simple ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
-        {columns.map((c) => {
+      <main className="grid gap-3 p-4 md:grid-cols-2">
+        {COLUMNS.map((c) => {
           const list = (tickets ?? []).filter((t) => c.statuses.includes(t.status));
-          // Le chiamate più recenti in alto; le consegnate solo le ultime 8.
-          const shown = c.id === 'delivered' ? list.slice(-8).reverse() : c.recall ? [...list].sort((a, b) => ((a.calledAt ?? '') < (b.calledAt ?? '') ? 1 : -1)) : list;
+          // Tra i Pronti la chiamata più recente in alto.
+          const shown = c.recall ? [...list].sort((a, b) => ((a.calledAt ?? '') < (b.calledAt ?? '') ? 1 : -1)) : list;
           return (
-            <section key={c.id} aria-label={c.label} className={cn('flex-col gap-2', current === c.id ? 'flex' : 'hidden md:flex')}>
+            <section key={c.id} aria-label={c.label} className={cn('flex-col gap-2', tab === c.id ? 'flex' : 'hidden md:flex')}>
               <h2 className="hidden text-section font-semibold md:block">
                 {c.label} <span className="text-muted">({list.length})</span>
               </h2>
               {!tickets ? (
                 <Skeleton className="h-28 rounded-xl" />
               ) : shown.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border p-4 text-center text-body text-muted">Nessuna comanda</p>
+                <p className="rounded-xl border border-dashed border-border p-4 text-center text-body text-muted">{c.recall ? 'Nessun numero sul TV' : 'Nessun ordine da preparare'}</p>
               ) : (
                 shown.map((t) => (
-                  <article key={t.orderId} className={cn('rounded-xl border bg-surface p-3', c.id === 'ready' ? 'border-success' : 'border-border')}>
+                  <article key={t.orderId} className={cn('rounded-xl border bg-surface p-3', c.recall ? 'border-success' : 'border-border')}>
                     <div className="flex items-baseline justify-between">
                       <span className="text-[2rem] leading-none font-black tabular-nums">{t.number ?? t.code}</span>
                       <span className="text-label text-muted">{new Date(t.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -207,8 +196,8 @@ export function BoardView({ department, tickets, simple, online, error, onMove, 
                       ))}
                     </ul>
                     <div className="mt-3 flex gap-2">
-                      {PREV[simple ? 'simple' : 'full'][t.status] && (
-                        <button type="button" onClick={() => move(t, PREV[simple ? 'simple' : 'full'][t.status]!)} aria-label="Torna indietro" className={cn('flex h-14 w-14 items-center justify-center rounded-xl border border-border', focusRing)}>
+                      {c.prev && (
+                        <button type="button" onClick={() => move(t, c.prev!)} aria-label="Torna tra i ricevuti" className={cn('flex h-14 w-14 items-center justify-center rounded-xl border border-border', focusRing)}>
                           <Undo2 size={20} aria-hidden />
                         </button>
                       )}
@@ -217,11 +206,9 @@ export function BoardView({ department, tickets, simple, online, error, onMove, 
                           <Megaphone size={18} aria-hidden /> Richiama
                         </button>
                       )}
-                      {c.next && (
-                        <button type="button" onClick={() => move(t, c.next!)} className={cn('min-h-14 flex-1 rounded-xl bg-primary text-section font-semibold text-primary-fg', focusRing)}>
-                          {c.action}
-                        </button>
-                      )}
+                      <button type="button" onClick={() => move(t, c.next)} className={cn('min-h-14 flex-1 rounded-xl bg-primary text-section font-semibold text-primary-fg', focusRing)}>
+                        {c.action}
+                      </button>
                     </div>
                   </article>
                 ))
@@ -230,6 +217,16 @@ export function BoardView({ department, tickets, simple, online, error, onMove, 
           );
         })}
       </main>
+      {delivered.length > 0 && (
+        <footer className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
+          <span className="text-label text-muted">Consegnati da poco (tocca per riportarlo tra i pronti):</span>
+          {delivered.map((t) => (
+            <button key={t.orderId} type="button" onClick={() => move(t, 'ready')} aria-label={`Riporta il ${t.number ?? t.code} tra i pronti`} className={cn('flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 text-body tabular-nums text-muted', focusRing)}>
+              <Undo2 size={14} aria-hidden /> {t.number ?? t.code}
+            </button>
+          ))}
+        </footer>
+      )}
     </div>
   );
 }

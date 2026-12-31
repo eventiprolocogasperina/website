@@ -50,7 +50,6 @@ export const ScreenState = z
     department: z.string().trim().max(80).optional(),
     waiting: n.optional(),
     lastCalled: n.nullable().optional(),
-    simple: z.boolean().optional(),
     // TV
     showing: n.nullable().optional(),
     audio: z.boolean().optional(),

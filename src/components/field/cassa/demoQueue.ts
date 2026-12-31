@@ -11,8 +11,8 @@ import type { Status, Ticket } from './DepartmentBoard';
 
 const KEY = 'proloco-eliminacode-prova';
 
-export type DemoState = { next: number; simple: boolean; voice: boolean; tickets: Ticket[] };
-const EMPTY: DemoState = { next: 1, simple: false, voice: true, tickets: [] };
+export type DemoState = { next: number; voice: boolean; tickets: Ticket[] };
+const EMPTY: DemoState = { next: 1, voice: true, tickets: [] };
 
 export const DEMO_PRODUCTS = [
   { name: 'Panino con salsiccia', department: 'Cucina' },
@@ -75,8 +75,8 @@ export function useDemoQueue() {
     [update],
   );
 
-  const reset = useCallback(() => update((s) => ({ ...EMPTY, simple: s.simple, voice: s.voice })), [update]);
-  const setOption = useCallback((patch: Partial<Pick<DemoState, 'simple' | 'voice'>>) => update((s) => ({ ...s, ...patch })), [update]);
+  const reset = useCallback(() => update((s) => ({ ...EMPTY, voice: s.voice })), [update]);
+  const setOption = useCallback((patch: Partial<Pick<DemoState, 'voice'>>) => update((s) => ({ ...s, ...patch })), [update]);
 
   return { state, loaded, sell, move, reset, setOption };
 }

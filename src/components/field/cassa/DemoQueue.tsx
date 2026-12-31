@@ -25,7 +25,7 @@ export function DemoQueue({ view }: { view: View }) {
 
   const cassa = <DemoCassa demo={demo} />;
   const tablet = (
-    <BoardView department="Cucina" tickets={demo.state.tickets} simple={demo.state.simple} online error={null} onMove={demo.move} notice={banner} />
+    <BoardView department="Cucina" tickets={demo.state.tickets} online error={null} onMove={demo.move} notice={banner} />
   );
   const tv = demo.loaded ? <ReadyScreen slug="prova" initial={ready} tvKey={null} demo={ready} /> : null;
 
@@ -41,9 +41,6 @@ export function DemoQueue({ view }: { view: View }) {
           {banner}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex min-h-11 items-center gap-2 text-body">
-            <input type="checkbox" checked={demo.state.simple} onChange={(e) => demo.setOption({ simple: e.target.checked })} className="h-5 w-5" /> Eliminacode semplice
-          </label>
           <label className="flex min-h-11 items-center gap-2 text-body">
             <input type="checkbox" checked={demo.state.voice} onChange={(e) => demo.setOption({ voice: e.target.checked })} className="h-5 w-5" /> Voce sul TV
           </label>

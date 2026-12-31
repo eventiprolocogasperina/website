@@ -13,7 +13,7 @@ type Screen = {
   lastSeenAt: string;
   health: Health;
   reloadPending: boolean;
-  state: { online?: boolean; visible?: boolean; register?: string; pending?: number; failed?: number; department?: string; waiting?: number; lastCalled?: number | null; simple?: boolean; showing?: number | null; audio?: boolean; wakeLock?: boolean };
+  state: { online?: boolean; visible?: boolean; register?: string; pending?: number; failed?: number; department?: string; waiting?: number; lastCalled?: number | null; showing?: number | null; audio?: boolean; wakeLock?: boolean };
 };
 type Overview = {
   now: string;
@@ -112,7 +112,7 @@ export function ScreensTab({ data }: { data: CashAdminData }) {
                 <h3 className="mb-3 text-section font-semibold">{d.name}</h3>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                   <Stat label="Chiamato" value={d.lastCalled ?? '—'} />
-                  <Stat label="In attesa" value={d.waiting} />
+                  <Stat label="Ricevuti, da fare" value={d.waiting} />
                   <Stat label="Il primo aspetta da" value={d.oldestWaitingSince ? waitedFor(d.oldestWaitingSince, overview.now) : '—'} />
                   <Stat label="Attesa media" value={d.avgWaitSeconds !== null ? minutes(d.avgWaitSeconds) : '—'} help="ultima ora" />
                 </div>
@@ -196,8 +196,7 @@ function ScreenDetails({ screen: s }: { screen: Screen }) {
     if (st.failed) lines.push(`${st.failed} vendite rifiutate da controllare`);
   }
   if (s.kind === 'reparto') {
-    lines.push(`${st.waiting ?? 0} in attesa · ultimo chiamato ${st.lastCalled ?? '—'}`);
-    if (st.simple) lines.push('Eliminacode semplice');
+    lines.push(`${st.waiting ?? 0} ricevuti · ultimo chiamato ${st.lastCalled ?? '—'}`);
   }
   if (s.kind === 'pronti') {
     lines.push(st.showing != null ? `Mostra il ${st.showing}` : 'Nessun numero a schermo');
