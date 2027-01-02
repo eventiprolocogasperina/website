@@ -1,6 +1,6 @@
 import 'server-only';
+import { layoutCache } from '@/server/public/cache';
 import { eq, sql } from 'drizzle-orm';
-import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 import { parseSiteNotice, SITE_NOTICE_KEY, SITE_NOTICE_MAX_HOURS, SiteNotice, SITE_NOTICE_TONES } from '@/lib/public/site-notice';
 import type { Ctx } from '@/server/auth/context-shared';
@@ -12,7 +12,7 @@ import { DomainError } from '@/server/domain/errors';
 
 /*
  * Avviso rapido in cima al sito (site_settings.site_notice). Lo scrive chi ha `content.edit`, per ora
- * dalla Mini App Telegram. Il layout lo legge da una cache di 5 minuti, svuotata a ogni salvataggio.
+ * dalla Mini App Telegram. Il layout lo legge da una cache (5 minuti col boost, un giorno senza), svuotata a ogni salvataggio.
  */
 
 export const NOTICE_CACHE_TAG = 'site-notice';
@@ -27,7 +27,7 @@ async function readNotice(): Promise<SiteNotice | null> {
 }
 
 /** Per il layout pubblico: l'avviso salvato (anche scaduto: il componente controlla l'ora). */
-export const getSiteNotice = unstable_cache(readNotice, ['site-notice'], { tags: [NOTICE_CACHE_TAG], revalidate: 300 });
+export const getSiteNotice = layoutCache(readNotice, 'site-notice', NOTICE_CACHE_TAG);
 
 /** Per chi lo modifica: senza cache. */
 export const currentSiteNotice = readNotice;

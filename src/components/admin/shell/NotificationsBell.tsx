@@ -2,7 +2,7 @@
 
 import { Bell } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { buttonVariants, cn, focusRing, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import { formatRelative } from '@/lib/dates';
 import type { NewsItem } from '@/server/admin/news';
@@ -10,7 +10,10 @@ import type { TodoSummary } from '@/server/admin/todo';
 import { NEWS_ICONS, TODO_ICONS } from './todo-icons';
 
 const SEEN_KEY = 'pl-admin-novita-viste';
-const REFRESH_MS = 5 * 60_000;
+// Ogni quanto ricaricare le novità con la scheda visibile: 5 minuti col boost, 30 senza. Con la scheda in
+// secondo piano mai: una scheda admin dimenticata aperta teneva sveglio Neon tutto il giorno.
+const REFRESH_BOOST_MS = 5 * 60_000;
+const REFRESH_SAVE_MS = 30 * 60_000;
 
 /**
  * Campanella della barra in alto, in due parti: "Da fare" (numero rosso, dal server a ogni pagina)
@@ -23,18 +26,33 @@ export function NotificationsBell({ todo }: { todo: TodoSummary }) {
   // Sul server non c'è localStorage: finché le novità non arrivano (solo nel browser) non cambia nulla a video.
   const [seenAt, setSeenAt] = useState<string | null>(() => (typeof window === 'undefined' ? null : localStorage.getItem(SEEN_KEY)));
 
+  const [boost, setBoost] = useState(false);
+  const lastLoad = useRef(0);
   const load = useCallback(() => {
+    lastLoad.current = Date.now();
     fetch('/api/admin/novita', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { items?: NewsItem[] } | null) => setNews(d?.items ?? []))
+      .then((d: { items?: NewsItem[]; boost?: boolean } | null) => {
+        setNews(d?.items ?? []);
+        setBoost(!!d?.boost);
+      })
       .catch(() => setNews([]));
   }, []);
 
   useEffect(() => {
     load();
-    const t = setInterval(load, REFRESH_MS);
-    return () => clearInterval(t);
   }, [load]);
+
+  useEffect(() => {
+    const every = boost ? REFRESH_BOOST_MS : REFRESH_SAVE_MS;
+    const due = () => document.visibilityState === 'visible' && Date.now() - lastLoad.current >= every && load();
+    const t = setInterval(due, 60_000);
+    document.addEventListener('visibilitychange', due);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', due);
+    };
+  }, [boost, load]);
 
   const unseen = (news ?? []).filter((n) => !seenAt || n.at > seenAt).length;
 

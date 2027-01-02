@@ -1,6 +1,6 @@
 import 'server-only';
+import { layoutCache } from '@/server/public/cache';
 import { eq } from 'drizzle-orm';
-import { unstable_cache } from 'next/cache';
 import { parseSplash, SplashScreen, SPLASH_KEY, type SplashScreenInput } from '@/lib/public/splash';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can } from '@/server/auth/permissions';
@@ -11,7 +11,7 @@ import { DomainError } from '@/server/domain/errors';
 
 /*
  * Schermata d'apertura del sito (site_settings.splash_screen). La scrive chi ha `content.edit` da
- * Admin › Sito › Schermata d'apertura. Il layout la legge da una cache di 5 minuti, svuotata a ogni
+ * Admin › Sito › Schermata d'apertura. Il layout la legge da una cache (5 minuti col boost, un giorno senza), svuotata a ogni
  * salvataggio; il periodo di validità lo controlla il browser.
  */
 
@@ -27,7 +27,7 @@ async function readSplash(): Promise<SplashScreen | null> {
 }
 
 /** Per il layout pubblico. */
-export const getSplash = unstable_cache(readSplash, ['splash-screen'], { tags: [SPLASH_CACHE_TAG], revalidate: 300 });
+export const getSplash = layoutCache(readSplash, 'splash-screen', SPLASH_CACHE_TAG);
 
 /** Per chi la modifica: senza cache. */
 export const currentSplash = readSplash;

@@ -1,6 +1,6 @@
 import 'server-only';
+import { layoutCache } from '@/server/public/cache';
 import { eq } from 'drizzle-orm';
-import { unstable_cache } from 'next/cache';
 import type { Ctx } from '@/server/auth/context-shared';
 import { can } from '@/server/auth/permissions';
 import { getDb, withTransaction } from '@/server/db/client';
@@ -42,10 +42,10 @@ export async function loadPublicNav(): Promise<ResolvedNav | null> {
 export const NAV_CACHE_TAG = 'public-nav';
 
 /**
- * Il menu lo legge il layout di ogni pagina: in cache per 5 minuti (così una nuova edizione pubblicata
- * compare nella tendina senza toccare il codice), e subito dopo un salvataggio da admin (revalidateTag).
+ * Il menu lo legge il layout di ogni pagina: in cache (5 minuti col boost, un giorno senza; una nuova edizione
+ * compare comunque subito perché ogni salvataggio dall'admin svuota anche questa cache).
  */
-export const getPublicNav = unstable_cache(loadPublicNav, ['public-nav'], { tags: [NAV_CACHE_TAG], revalidate: 300 });
+export const getPublicNav = layoutCache(loadPublicNav, 'public-nav', NAV_CACHE_TAG);
 
 async function writeSetting(ctx: Ctx, key: string, value: string, entity: string, before: unknown, after: unknown, action: string) {
   await withTransaction(async (tx) => {
