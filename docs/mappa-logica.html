@@ -173,6 +173,7 @@ flowchart LR
   <div class="table-wrap"><table>
     <tr><th>Interruttore</th><th>Dove</th><th>Acceso</th><th>Spento (predefinito)</th></tr>
     <tr><td><code>public_v2</code></td><td>Impostazioni</td><td>Calendario eventi e menu letti dalle edizioni dell'admin, con filtri</td><td>Calendario dagli eventi di oggi, menu predefinito</td></tr>
+    <tr><td><code>db_boost_until</code> (modalità boost)</td><td>Sistema › Manutenzione</td><td>Fino alla data scelta (1–30 giorni, poi si spegne da sola): il sito pubblico rilegge i dati ogni ora e menu, avviso e schermata d'apertura ogni 5 minuti; la campanella dell'admin si aggiorna ogni 5 minuti</td><td>Risparmio ore di calcolo Neon: il sito pubblico rilegge il database solo dopo un salvataggio dall'admin, dal pulsante "Aggiorna il sito pubblico" o una volta al giorno; la campanella ogni 30 minuti e solo con la scheda visibile</td></tr>
     <tr><td><code>orders_v2</code></td><td>Impostazioni</td><td>In admin, Ordini, Rimborsi e Prenotazioni portano alle pagine nuove</td><td>Restano le pagine di oggi</td></tr>
     <tr><td><code>scanner_v2</code></td><td>Impostazioni</td><td><code>/scanner</code> apre lo scanner nuovo</td><td>Scanner di oggi</td></tr>
     <tr><td><code>legacy_event_code</code></td><td>Impostazioni</td><td>La vecchia cassa accetta il codice evento</td><td>Solo telefoni abbinati (con <code>false</code>)</td></tr>

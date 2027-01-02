@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { Button, Card, ConfirmDialog, PageHeader, toast } from '@/components/ui';
 import type { InlinePhotoReport } from '@/server/domain/maintenance/inline-photos';
 import { inlinePhotoReportAction, moveInlinePhotosAction } from './actions';
+import { BoostCard } from './BoostCard';
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 
-export function MaintenanceClient({ initial }: { initial: InlinePhotoReport }) {
+export function MaintenanceClient({ initial, boostUntil }: { initial: InlinePhotoReport; boostUntil: string | null }) {
   const [report, setReport] = useState(initial);
   const [running, setRunning] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -55,8 +56,9 @@ export function MaintenanceClient({ initial }: { initial: InlinePhotoReport }) {
     <>
       <PageHeader
         title="Manutenzione"
-        subtitle="Foto salvate dentro il database come testo: rendono pesanti le pagine e consumano il traffico di Neon."
+        subtitle="Consumo del database Neon: ore di calcolo, aggiornamento del sito pubblico e foto salvate nel database."
       />
+      <BoostCard until={boostUntil} />
       <Card
         title="Foto nel database"
         description={
